@@ -4,3 +4,6 @@ __pycache__/
 
 # bài thực hành trên lớp, không thuộc đồ án
 24110080_BTTL*
+
+# cấu hình riêng của ứng dụng Claude
+.claude/
