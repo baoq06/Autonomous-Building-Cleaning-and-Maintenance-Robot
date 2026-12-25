@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Robot vệ sinh và bảo trì tòa nhà</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='17' r='13' fill='%23e4572e'/><circle cx='16' cy='17' r='5' fill='%2322333b'/></svg>">
+  <link rel="stylesheet" href="style.css">
+  <script type="importmap">
+    { "imports": { "three": "./vendor/three/three.module.js", "three/addons/": "./vendor/three/addons/" } }
+  </script>
+</head>
+<body>
+  <aside class="side">
+    <h1>Robot vệ sinh và bảo trì tòa nhà</h1>
+
+    <section>
+      <h2>Góc nhìn</h2>
+      <div class="seg" id="views" role="group" aria-label="Góc nhìn">
+        <button data-view="all">Cả hai tầng</button>
+        <button data-view="stack">Xếp chồng</button>
+        <button data-view="f0">Tầng 1</button>
+        <button data-view="f1">Tầng 2</button>
+      </div>
+      <div class="checks">
+        <label><input type="checkbox" id="opt-walls"> Hạ thấp tường</label>
+        <label><input type="checkbox" id="opt-labels" checked> Tên phòng</label>
+        <label><input type="checkbox" id="opt-tasks" checked> Khu vực cần làm</label>
+      </div>
+    </section>
+
+    <section>
+      <h2>Robot</h2>
+      <ul class="list" id="robots"></ul>
+    </section>
+
+    <section class="grow">
+      <h2>Nhiệm vụ <span id="task-count"></span></h2>
+      <ul class="list tasks" id="tasks"></ul>
+    </section>
+  </aside>
+
+  <main id="stage">
+    <div id="detail" class="card" hidden></div>
+    <p id="status" class="status">Đang tải tòa nhà…</p>
+  </main>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

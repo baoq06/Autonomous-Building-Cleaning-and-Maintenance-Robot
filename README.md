@@ -1,0 +1,59 @@
+# Robot tự động vệ sinh và bảo trì tòa nhà
+
+Đồ án cuối kì môn Artificial Intelligence. Thuật toán viết bằng Python, mô hình 3D chạy trên trình duyệt bằng Three.js.
+
+## Cài đặt (chỉ làm một lần)
+
+```powershell
+python -m venv .venv
+```
+
+```powershell
+.venv\Scripts\python -m pip install -r requirements.txt
+```
+
+## Chạy
+
+Bấm đúp vào `chay_web.bat`: file tự cài thư viện nếu thiếu, chạy server và mở trình duyệt. Đóng cửa sổ đen là tắt web.
+
+Hoặc chạy bằng lệnh:
+
+```powershell
+.venv\Scripts\python server.py
+```
+
+Mở http://localhost:8000 bằng Chrome hoặc Edge. Three.js và phông chữ đã có sẵn trong `web/vendor` nên không cần mạng.
+
+## Cấu trúc
+
+| Đường dẫn | Nội dung |
+|---|---|
+| `src/building.py` | Bản đồ, phòng, đồ vật, thiết bị, robot, nhiệm vụ và các hàm `actions`, `result`, `step_cost` |
+| `server.py` | Server FastAPI, trả dữ liệu tại `/api/building` |
+| `web/js/building3d.js` | Dựng sàn, tường, cửa, thang máy, cầu thang |
+| `web/js/props.js` | Hình dạng đồ vật |
+| `web/js/robot3d.js` | Hình dạng robot |
+| `web/js/main.js` | Máy quay, ánh sáng, giao diện |
+| `tests/test_building.py` | Kiểm tra bản đồ |
+
+## Chỉnh sửa tòa nhà
+
+Sửa các danh sách `ROOMS`, `DOORS`, `PROPS`, `ROBOTS`, `TASKS` trong `src/building.py`, khởi động lại server rồi tải lại trang. Mô hình 3D tự vẽ theo dữ liệu mới.
+
+In bản đồ dạng chữ:
+
+```powershell
+.venv\Scripts\python src\building.py
+```
+
+Kiểm tra bản đồ sau khi sửa (mọi ô đều đi tới được, đồ vật không chồng nhau, nhiệm vụ nào cũng có robot làm được):
+
+```powershell
+.venv\Scripts\python -m unittest discover tests
+```
+
+## Quy ước
+
+- Trạng thái của robot là `(floor, x, y)`: tầng tính từ 0, `x` từ trái sang phải, `y` từ bắc xuống nam.
+- Robot đi 4 hướng và đổi tầng bằng thang máy (chi phí 5). Cầu thang chỉ dành cho người.
+- Chi phí đi vào ô: sàn thường 1, thảm 2, khu vực đông người 3.
