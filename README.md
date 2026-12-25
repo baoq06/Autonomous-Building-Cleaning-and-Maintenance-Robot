@@ -24,6 +24,10 @@ Hoặc chạy bằng lệnh:
 
 Mở http://localhost:8000 bằng Chrome hoặc Edge. Three.js và phông chữ đã có sẵn trong `web/vendor` nên không cần mạng.
 
+## Bộ model 3D
+
+Bấm đúp vào `xem_model.bat` để xem các model robot và nội thất. Cách thêm model mới: [web/models/README.md](web/models/README.md).
+
 ## Cấu trúc
 
 | Đường dẫn | Nội dung |
@@ -34,6 +38,7 @@ Mở http://localhost:8000 bằng Chrome hoặc Edge. Three.js và phông chữ 
 | `web/js/props.js` | Hình dạng đồ vật |
 | `web/js/robot3d.js` | Hình dạng robot |
 | `web/js/main.js` | Máy quay, ánh sáng, giao diện |
+| `web/models/` | Bộ model 3D và trang xem, chưa lắp vào tòa nhà |
 | `tests/test_building.py` | Kiểm tra bản đồ |
 
 ## Chỉnh sửa tòa nhà

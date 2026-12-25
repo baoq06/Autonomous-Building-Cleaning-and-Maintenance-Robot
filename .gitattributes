@@ -1,2 +1,5 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+# file .bat phai xuong dong kieu Windows, ke ca khi tai repo dang ZIP
+*.bat text eol=crlf
+*.glb binary

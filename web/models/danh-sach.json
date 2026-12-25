@@ -1,0 +1,13 @@
+[
+  { "file": "armchair.glb", "name": "Ghế bành" },
+  { "file": "lounge_chair.glb", "name": "Ghế thư giãn khung thép" },
+  { "file": "sofa.glb", "name": "Sofa 3 chỗ" },
+  { "file": "corner_sofa.glb", "name": "Sofa lớn ghép 3 khối" },
+  { "file": "reception.glb", "name": "Quầy lễ tân" },
+  { "file": "console_table.glb", "name": "Bàn khung thép" },
+  { "file": "coffee_table.glb", "name": "Bàn trà" },
+  { "file": "high_table.glb", "name": "Bàn cao mặt gỗ" },
+  { "file": "robot_vacuum.glb", "name": "Robot hút bụi" },
+  { "file": "robot_mop.glb", "name": "Robot lau sàn" },
+  { "file": "robot_inspect.glb", "name": "Robot kiểm tra" }
+]
