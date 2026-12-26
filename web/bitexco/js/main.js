@@ -9,7 +9,7 @@ import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 
-import { FLOORS, FLOOR_MAP, MOODS } from "./config.js";
+import { FLOORS, FLOOR_MAP, LAYOUTS, layoutCode, MOODS } from "./config.js";
 import { createBitexcoTower } from "./bitexco.js";
 import { createCityEnvironment } from "./city.js";
 import { createInteriorManager } from "./interiors.js";
@@ -204,7 +204,6 @@ const simulation = createSimulation({ canvas, camera });
 const state = {
   viewMode: "exterior",
   currentFloor: 1,
-  hoveredFloor: null,
   mood: "day",
   paused: false,
   showLabels: true,
@@ -301,40 +300,69 @@ const infoContent = document.getElementById("info-content");
 const tooltip = document.getElementById("hover-tooltip");
 const roomLabelsLayer = document.getElementById("room-labels");
 
-for (const fl of FLOORS) {
-  const btn = document.createElement("button");
-  btn.className = "floor-btn";
-  btn.dataset.floor = String(fl.id);
-  btn.style.setProperty("--floor-accent", fl.accent);
-  btn.innerHTML = `
-    <span class="floor-num">${fl.code}</span>
-    <span class="floor-meta">
-      <div class="floor-name">${fl.name}</div>
-      <div class="floor-desc">${fl.shortDesc}</div>
-    </span>
+// One row per layout. The row of the current layout also lists its floors.
+const floorsOf = (layout) => FLOORS.filter((fl) => fl.layout === layout);
+const highlightOf = (layout) => {
+  const bands = layout.ranges.filter(([from]) => from > 0).map(([from, to]) => [from - 1, to]);
+  return bands.length ? { key: layout.id, accent: layout.accent, bands } : null;
+};
+// Layouts with an interior, from the ground up: these get the number keys
+const openLayouts = LAYOUTS.filter((layout) => interiors.has(layout.id)).reverse();
+const lastFloor = new Map(); // layout id -> floor shown last
+
+function enterLayout(layout) {
+  enterFloor(lastFloor.get(layout.id) ?? floorsOf(layout)[0].id);
+}
+
+// Next floor up (1) or down (-1) that has an interior
+function stepFloor(direction) {
+  if (state.viewMode !== "interior") return;
+  const open = FLOORS.filter((fl) => interiors.has(fl.layout.id));
+  const next = open[open.findIndex((fl) => fl.id === state.currentFloor) + direction];
+  if (next) enterFloor(next.id);
+}
+
+for (const layout of LAYOUTS) {
+  const floors = floorsOf(layout), open = interiors.has(layout.id);
+  const row = document.createElement("div");
+  row.className = "layout-row";
+  row.dataset.layout = layout.id;
+  row.style.setProperty("--floor-accent", layout.accent);
+  const key = openLayouts.indexOf(layout) + 1;
+  row.innerHTML = `
+    <button class="floor-btn" ${open ? `title="Phím ${key}"` : "disabled"}>
+      <span class="floor-num">${layoutCode(layout)}</span>
+      <span class="floor-meta">
+        <span class="floor-name">${layout.name}</span>
+        <span class="floor-desc">${floors.length} tầng${open ? "" : ", chưa dựng"}</span>
+      </span>
+    </button>
+    <div class="floor-chips" role="group" aria-label="Chọn tầng">
+      ${open && floors.length > 1 ? floors.map((fl) => `<button data-floor="${fl.id}">${fl.id}</button>`).join("") : ""}
+    </div>
   `;
-  btn.addEventListener("mouseenter", () => {
-    if (state.viewMode === "exterior") {
-      state.hoveredFloor = fl.id;
-      bitexco.setHighlightFloor(fl);
-    }
+  row.querySelector(".floor-btn").addEventListener("click", () => enterLayout(layout));
+  row.querySelectorAll("[data-floor]").forEach((b) => b.addEventListener("click", () => enterFloor(Number(b.dataset.floor))));
+  row.addEventListener("mouseenter", () => {
+    if (state.viewMode === "exterior") bitexco.setHighlight(highlightOf(layout));
   });
-  btn.addEventListener("mouseleave", () => {
-    if (state.viewMode === "exterior" && state.hoveredFloor === fl.id) {
-      state.hoveredFloor = null;
-      bitexco.setHighlightFloor(null);
-    }
+  row.addEventListener("mouseleave", () => {
+    if (state.viewMode === "exterior") bitexco.setHighlight(null);
   });
-  btn.addEventListener("click", () => enterFloor(fl.id));
-  floorListEl.appendChild(btn);
+  floorListEl.appendChild(row);
 }
 
 function updateHUD() {
   const isExt = state.viewMode === "exterior";
   document.body.dataset.view = state.viewMode;
   btnExterior.classList.toggle("active", isExt);
-  document.querySelectorAll(".floor-btn").forEach((b) => {
-    b.classList.toggle("active", !isExt && Number(b.dataset.floor) === state.currentFloor);
+  document.querySelectorAll(".layout-row").forEach((row) => {
+    row.classList.toggle("active", !isExt && row.dataset.layout === FLOOR_MAP[state.currentFloor].layout.id);
+    row.classList.remove("hovered");
+    if (row.classList.contains("active")) row.scrollIntoView({ block: "nearest" });
+  });
+  document.querySelectorAll(".floor-chips [data-floor]").forEach((b) => {
+    b.setAttribute("aria-pressed", !isExt && Number(b.dataset.floor) === state.currentFloor);
   });
   btnLabels.disabled = isExt;
   btnGrid.disabled = isExt;
@@ -407,8 +435,7 @@ function rebuildRoomLabelDOM(fObj) {
 
 function enterExterior(instant = false) {
   state.viewMode = "exterior";
-  state.hoveredFloor = null;
-  bitexco.setHighlightFloor(null);
+  bitexco.setHighlight(null);
   exteriorGroup.visible = true;
   simulation.leaveFloor();
   interiors.hideAll();
@@ -420,11 +447,15 @@ function enterExterior(instant = false) {
 }
 
 function enterFloor(floorId) {
-  if (!FLOOR_MAP[floorId]) return;
+  const layout = FLOOR_MAP[floorId]?.layout;
+  if (!layout || !interiors.has(layout.id)) return;
+  // Moving between floors of one layout keeps the camera where it is
+  const sameLayout = state.viewMode === "interior" && FLOOR_MAP[state.currentFloor].layout === layout;
+  simulation.leaveFloor();
   state.viewMode = "interior";
   state.currentFloor = floorId;
-  state.hoveredFloor = null;
-  bitexco.setHighlightFloor(null);
+  lastFloor.set(layout.id, floorId);
+  bitexco.setHighlight(null);
   exteriorGroup.visible = false;
   interiors.setActive(floorId);
   interiors.get(floorId).setGridVisible(state.showGrid);
@@ -432,8 +463,10 @@ function enterFloor(floorId) {
   controls.minDistance = 10;
   controls.maxDistance = 90;
   document.body.dataset.view = state.viewMode;
-  moveCameraTo("3D", false);
-  document.querySelectorAll(".ctrl-btn[data-preset]").forEach((x) => x.classList.toggle("active", x.dataset.preset === "3D"));
+  if (!sameLayout) {
+    moveCameraTo("3D", false);
+    document.querySelectorAll(".ctrl-btn[data-preset]").forEach((x) => x.classList.toggle("active", x.dataset.preset === "3D"));
+  }
   updateHUD();
 }
 
@@ -479,9 +512,10 @@ window.addEventListener("keydown", (e) => {
   if (e.target.closest?.("select, input:not([type=range])") || e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.code === "Space" && e.target.closest?.("button")) return;
   if (e.key === "0" || e.key === "Escape") enterExterior();
-  else if (e.key >= "1" && e.key <= "6") {
-    const fl = FLOORS.find((f) => f.key === e.key);
-    if (fl) enterFloor(fl.id);
+  else if (openLayouts[e.key - 1]) enterLayout(openLayouts[e.key - 1]);
+  else if (e.key === "PageUp" || e.key === "PageDown") {
+    e.preventDefault();
+    stepFloor(e.key === "PageUp" ? 1 : -1);
   } else if (e.key.toLowerCase() === "r") {
     moveCameraTo("3D", false);
     document.querySelectorAll(".ctrl-btn[data-preset]").forEach((x) => x.classList.toggle("active", x.dataset.preset === "3D"));
@@ -503,25 +537,24 @@ canvas.addEventListener("pointermove", (e) => {
   if (hits.length > 0) {
     const fl = FLOOR_MAP[hits[0].object.userData.floorId];
     if (fl) {
-      state.hoveredFloor = fl.id;
-      bitexco.setHighlightFloor(fl);
-      canvas.style.cursor = "pointer";
+      const open = interiors.has(fl.layout.id);
+      bitexco.setHighlight(highlightOf(fl.layout));
+      canvas.style.cursor = open ? "pointer" : "grab";
       tooltip.style.setProperty("--tip-accent", fl.accent);
       document.getElementById("tooltip-floor").textContent = fl.code;
       document.getElementById("tooltip-title").textContent = fl.name;
-      document.getElementById("tooltip-sub").textContent = "Nhấn để xem nội thất bên trong";
+      document.getElementById("tooltip-sub").textContent = open ? "Nhấn để xem nội thất bên trong" : "Tầng này chưa dựng nội thất";
       tooltip.style.left = `${e.clientX}px`;
       tooltip.style.top = `${e.clientY}px`;
       tooltip.classList.remove("hidden");
-      document.querySelectorAll(".floor-btn").forEach((b) => b.classList.toggle("hovered", Number(b.dataset.floor) === fl.id));
+      document.querySelectorAll(".layout-row").forEach((row) => row.classList.toggle("hovered", row.dataset.layout === fl.layout.id));
       return;
     }
   }
-  state.hoveredFloor = null;
-  bitexco.setHighlightFloor(null);
+  bitexco.setHighlight(null);
   canvas.style.cursor = "grab";
   tooltip.classList.add("hidden");
-  document.querySelectorAll(".floor-btn").forEach((b) => b.classList.remove("hovered"));
+  document.querySelectorAll(".layout-row").forEach((row) => row.classList.remove("hovered"));
 });
 
 canvas.addEventListener("pointerdown", (e) => {

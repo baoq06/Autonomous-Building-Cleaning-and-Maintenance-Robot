@@ -456,6 +456,28 @@ export function createRadialGlowTexture(colorInner = "rgba(0,0,0,0.55)", colorOu
 /**
  * Realistic PBR interior floor textures (map + roughnessMap + bumpMap)
  */
+// Lit plate with the floor number, redrawn when another floor of the same layout is shown
+export function createFloorSign() {
+  const [canvas, ctx] = makeCanvas(256, 256);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return {
+    texture,
+    set(code, accent) {
+      ctx.clearRect(0, 0, 256, 256);
+      ctx.fillStyle = "#10161f";
+      ctx.beginPath(); ctx.roundRect(4, 4, 248, 248, 26); ctx.fill();
+      ctx.fillStyle = accent;
+      ctx.fillRect(40, 196, 176, 8);
+      ctx.fillStyle = "#f4f7fc";
+      ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.font = `800 ${code.length > 2 ? 112 : 136}px system-ui, sans-serif`;
+      ctx.fillText(code, 128, 112);
+      texture.needsUpdate = true;
+    },
+  };
+}
+
 export function createInteriorFloorTextures(kind = "marble") {
   const S = 512;
   const [cMap, ctx] = makeCanvas(S, S);

@@ -4,7 +4,7 @@ export const TOWER_HEIGHT = 68;
 export const HELIPAD_Y = 50.8;
 
 // A layout is one interior design shared by several floors. Floors with the same layout have the
-// same furniture but their own dirt, wet floor and people (see setFloor in interiors.js).
+// same furniture but their own people and floor number (see setFloor in interiors.js).
 // ranges: [from, to] floor numbers, basements are negative (B1 = -1). Listed from the top down.
 export const LAYOUTS = [
   { id: "mechanical", name: "Tầng kỹ thuật & mái", accent: "#94a3b8", ranges: [[66, 68]] },
@@ -12,8 +12,7 @@ export const LAYOUTS = [
   { id: "helipad", name: "Sân trực thăng & Sky Bar", accent: "#eab308", ranges: [[52, 52]] },
   { id: "skydeck", name: "Đài quan sát Skydeck", accent: "#38bdf8", ranges: [[49, 49]] },
   { id: "office_rooms", name: "Văn phòng chia phòng", accent: "#a78bfa", ranges: [[27, 48]] },
-  { id: "office_open", name: "Văn phòng mở", accent: "#60a5fa", ranges: [[10, 26]] },
-  { id: "study", name: "Lớp học & thư viện", accent: "#34d399", ranges: [[7, 9]] },
+  { id: "office_open", name: "Văn phòng mở", accent: "#60a5fa", ranges: [[7, 26]] },
   {
     id: "dining", name: "Khu ăn uống", accent: "#fb7185", ranges: [[5, 6], [50, 51]],
     floorNames: { 50: "Café & ăn nhẹ", 51: "Nhà hàng" },
@@ -24,6 +23,10 @@ export const LAYOUTS = [
 ];
 
 export const floorCode = (n) => (n < 0 ? `B${-n}` : `T${n}`);
+
+// "T7–T26", "T5–T6, T50–T51"
+export const layoutCode = ({ ranges }) => ranges
+  .map(([a, b]) => (a === b ? floorCode(a) : (a < 0 ? [b, a] : [a, b]).map(floorCode).join("–"))).join(", ");
 
 // One storey is one unit tall on the tower model, so floor n spans y = n - 1 .. n
 export const FLOORS = LAYOUTS.flatMap((layout) => layout.ranges.flatMap(([from, to]) =>

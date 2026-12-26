@@ -1,10 +1,13 @@
-// Realistic cutaway 3D interiors for 6 Bitexco floors (1, 12, 24, 36, 49, 52)
+// Cutaway 3D interiors, one per layout in config.js. Floors that share a layout share one interior.
 // Shaped inside Bitexco's curved elliptical floorplate with PBR floors, glass walls, robots & people.
 
 import * as THREE from "three";
-import { FLOOR_MAP, ROBOT_SPECS } from "./config.js";
+import { floorCode, FLOOR_MAP, FLOORS, ROBOT_SPECS } from "./config.js";
+import { createFurnisher } from "./furnish.js";
 import { cellToPos, collectSolids, FloorGrid, keyOf, nearestCell, RX, RZ } from "./grid.js";
+import { buildLobby, buildOpenOffice } from "./layouts.js";
 import {
+  createFloorSign,
   createHelipadTexture,
   createInteriorFloorTextures,
   createLeafClusterTexture,
@@ -315,8 +318,21 @@ function mkPersonIndoor(shirtHex) {
   const hair = new THREE.Mesh(new THREE.SphereGeometry(0.19, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), makeMat(0x231f20, 0.82));
   hair.position.y = 1.57;
   g.add(lLeg, rLeg, torso, head, hair);
-  return { group: g, lLeg, rLeg };
+  return { group: g, lLeg, rLeg, shirt: sMat };
 }
+
+// Interiors that exist so far, by layout id. The number is the floor each one was first drawn for.
+const INTERIORS = { lobby: 1, office_open: 24, office_rooms: 36, skydeck: 49, helipad: 52 };
+
+// Floors furnished from web/models (layouts.js); the others are still drawn below
+const PLANS = { 1: buildLobby, 24: buildOpenOffice };
+
+function seededRandom(seed) {
+  let s = seed * 2654435761 >>> 0;
+  return () => (s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296;
+}
+
+const SHIRTS = [0x3b82f6, 0xec4899, 0x10b981, 0xf59e0b, 0xf8fafc, 0x8b5cf6, 0x0ea5e9, 0xef4444];
 
 function buildInteriorFloor(floorId) {
   const meta = FLOOR_MAP[floorId];
@@ -415,14 +431,16 @@ function buildInteriorFloor(floorId) {
   // Everything added from here on is something a robot can bump into
   const firstSolid = group.children.length;
 
-  // Common vertical core (Elevators on West, Staircase on East)
-  const elev = mkElevatorBank();
-  elev.position.set(-12.2, 0, 0);
-  group.add(elev);
-  const stairs = mkStaircase();
-  stairs.position.set(10.6, 0, -2.5);
-  stairs.rotation.y = Math.PI / 2;
-  group.add(stairs);
+  // Common vertical core (Elevators on West, Staircase on East). Plans bring their own, in the same place.
+  if (!PLANS[floorId]) {
+    const elev = mkElevatorBank();
+    elev.position.set(-12.2, 0, 0);
+    group.add(elev);
+    const stairs = mkStaircase();
+    stairs.position.set(10.6, 0, -2.5);
+    stairs.rotation.y = Math.PI / 2;
+    group.add(stairs);
+  }
 
   const partMat = new THREE.MeshPhysicalMaterial({ color: 0xbcdcf2, roughness: 0.1, transparent: true, opacity: 0.36 });
   const solidPartMat = makeMat(0xdfe5ee, 0.6, 0.06);
@@ -437,6 +455,7 @@ function buildInteriorFloor(floorId) {
   const labels = [];
   const robots = [];
   const people = [];
+  let plan = null, planSolids = [], sign = null;
 
   const place = (obj, x, z, rotY = 0) => {
     obj.position.set(x, 0, z);
@@ -444,49 +463,18 @@ function buildInteriorFloor(floorId) {
     group.add(obj);
   };
 
-  if (floorId === 1) {
-    // T1: Grand Lobby, Reception, Turnstiles, Lounge & Robot Charging Hub
-    mkWall(-5.2, -3.6, 0.25, 4.6, 1.5);
-    mkWall(4.5, -3.8, 0.25, 4.2, 1.5, true);
-    // Curved reception counter
-    const desk = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 3.2, 1.05, 24, 1, true, -0.7, 1.4), makeMat(0xe5ddd0, 0.35, 0.1));
-    desk.position.set(-0.2, 0.52, -4.4); desk.castShadow = true;
-    const deskTop = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.12, 1.05), makeMat(0x334155, 0.3, 0.45));
-    deskTop.position.set(-0.2, 1.08, -2.1);
-    group.add(desk, deskTop);
-    // Security turnstiles
-    for (let i = -2; i <= 2; i++) {
-      const gate = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.92, 1.2), makeMat(0x94a3b8, 0.25, 0.85));
-      gate.position.set(i * 1.3, 0.46, 1.2);
-      group.add(gate);
-    }
-    // Lounge sofas & glass coffee tables
-    place(mkSofa(0x1e3a5f, 3.0), -6.5, 4.1, 0);
-    place(mkTable(2.0, 1.1, 0.46, true), -6.5, 5.7, 0);
-    place(mkSofa(0x8c5a3c, 2.8), 1.8, 4.5, Math.PI);
-    // 3 Robot Charging Docks in NW zone
-    for (let i = 0; i < 3; i++) {
-      place(mkChargingDock(pulseMats, i), -8.8 + i * 2.1, -5.8, 0);
-    }
-    // Plants
-    place(mkPlant(1.15), -10.8, 3.2);
-    place(mkPlant(1.2), 7.8, 3.8);
-    place(mkPlant(1.0), 6.2, -5.4);
-    // Utility corner (restricted)
-    const hazFloor = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 3.8), makeMat(0xffffff, 0.65, 0.05, { map: createInteriorFloorTextures("hazard").map }));
-    hazFloor.rotation.x = -Math.PI / 2; hazFloor.position.set(6.8, 0.02, -4.6);
-    group.add(hazFloor);
-    labels.push(
-      { text: "Trạm sạc Robot", pos: [-6.8, 2.4, -5.8], restricted: false },
-      { text: "Lễ tân & An ninh", pos: [-0.2, 2.4, -2.5], restricted: false },
-      { text: "Đại sảnh Bitexco", pos: [-2.5, 2.2, 4.2], restricted: false },
-      { text: "Kho kỹ thuật (Hạn chế)", pos: [6.8, 2.2, -4.6], restricted: true }
-    );
-    robots.push({ type: "quiet_clean", home: [-5, 2.2] });
-    robots.push({ type: "heavy_clean", home: [-8.5, 0] });
-    robots.push({ type: "maint_bot", home: [-7, -3.5] });
-    people.push({ shirt: 0x3b82f6, path: [[-10, 0.6], [8, 0.6]] });
-    people.push({ shirt: 0xec4899, path: [[5, 4.5], [-1, 3.2], [-4, 0.5]] });
+  if (PLANS[floorId]) {
+    const furnisher = createFurnisher(group);
+    plan = PLANS[floorId](furnisher);
+    furnisher.build();
+    planSolids = furnisher.solids;
+    labels.push(...plan.labels);
+    robots.push(...plan.robots);
+    people.push(...plan.people);
+    sign = createFloorSign();
+    const plate = new THREE.Mesh(new THREE.PlaneGeometry(plan.sign.size, plan.sign.size), new THREE.MeshBasicMaterial({ map: sign.texture, transparent: true }));
+    plate.position.set(...plan.sign.position);
+    group.add(plate);
   } else if (floorId === 12) {
     // T12: Seminar Classroom & Quiet Library
     mkWall(0, -3.8, 0.22, 6.2, 1.65, true);
@@ -517,37 +505,6 @@ function buildInteriorFloor(floorId) {
     robots.push({ type: "quiet_clean", home: [1.6, 0.8] });
     robots.push({ type: "heavy_clean", home: [-10.2, 0] });
     people.push({ shirt: 0xf59e0b, path: [[2.2, -3.2], [7.2, -3.2], [7.2, 2.4]] });
-  } else if (floorId === 24) {
-    // T24: Grade-A Corporate Offices, Executive Boardroom & Coffee Pantry
-    mkWall(0.5, -3.6, 0.2, 5.8, 1.65, true);
-    for (const [ox, oz] of [[-7.2, -4.2], [-3.8, -4.2], [-7.2, -0.5], [-3.8, -0.5], [-6.8, 3.4], [-3.2, 3.4]]) {
-      place(mkOfficeDesk(ox % 2 === 0 ? 0x38bdf8 : 0x34d399), ox, oz, 0);
-    }
-    // Executive meeting room (top-right)
-    place(mkTable(5.2, 2.1, 0.78, false), 5.0, -3.2, 0);
-    for (const cx of [3.2, 5.0, 6.8]) {
-      for (const cz of [-4.6, -1.8]) {
-        const ch = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.9, 0.6), makeMat(0x1f2937, 0.6));
-        ch.position.set(cx, 0.45, cz); ch.castShadow = true;
-        group.add(ch);
-      }
-    }
-    // Pantry / coffee bar (bottom-right)
-    const bar = new THREE.Mesh(new THREE.BoxGeometry(4.4, 1.05, 1.0), makeMat(0x6b4c35, 0.52));
-    bar.position.set(5.4, 0.52, 4.4); bar.castShadow = true;
-    const esp = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.55, 0.5), makeMat(0x1e293b, 0.3, 0.7));
-    esp.position.set(4.5, 1.32, 4.4);
-    group.add(bar, esp);
-    place(mkPlant(1.05), 8.2, 2.0);
-    labels.push(
-      { text: "Văn phòng Hạng A", pos: [-5.5, 2.6, -1.2], restricted: false },
-      { text: "Phòng họp điều hành", pos: [5.0, 2.6, -3.2], restricted: false },
-      { text: "Pantry & Cà phê", pos: [5.4, 2.4, 4.4], restricted: false }
-    );
-    robots.push({ type: "quiet_clean", home: [-9.5, 1.5] });
-    robots.push({ type: "maint_bot", home: [1.6, -0.5] });
-    people.push({ shirt: 0x0ea5e9, path: [[-8.5, 1.4], [4.5, 1.4]] });
-    people.push({ shirt: 0x10b981, path: [[3.2, 2.6], [7.2, 2.6]] });
   } else if (floorId === 36) {
     // T36: AI & Robotics Lab + Restricted Data Center
     mkWall(1.4, -2.5, 0.24, 9.2, 1.85, true);
@@ -676,29 +633,29 @@ function buildInteriorFloor(floorId) {
   }
 
   const grid = new FloorGrid(
-    collectSolids(group.children.slice(firstSolid)),
-    (x, z) => (floorId === 36 && x > 1.8 && z < 2.2) || (floorId === 1 && x > 4.6 && z < -2.4)
+    plan ? planSolids : collectSolids(group.children.slice(firstSolid)),
+    plan ? plan.isRestricted : (x, z) => floorId === 36 && x > 1.8 && z < 2.2
   );
 
   // Instantiate robots & indoor people. Robots wait on a free cell until a simulation drives them.
   const taken = new Set();
   const robotObjs = robots.map((cfg) => {
     const r = mkRobot(cfg.type);
-    const spec = ROBOT_SPECS[cfg.type];
+    const spec = { ...ROBOT_SPECS[cfg.type], ...(cfg.name ? { name: cfg.name } : {}) };
     const free = grid.cells.filter((cell) => grid.passable(cell, { access: spec.access, occupied: taken }));
     const cell = nearestCell(free, ...cfg.home);
     taken.add(keyOf(cell));
     const [sx, sz] = cellToPos(cell);
     r.group.position.set(sx, 0, sz);
     group.add(r.group);
-    return { ...r, type: cfg.type, spec, cell, phase: Math.random() * 6 };
+    return { ...r, type: cfg.type, spec, cell, home: cell, phase: Math.random() * 6 };
   });
   const peopleObjs = people.map((cfg) => {
     const p = mkPersonIndoor(cfg.shirt);
     const [sx, sz] = cfg.path[0];
     p.group.position.set(sx, 0, sz);
     group.add(p.group);
-    return { ...p, path: cfg.path, idx: 0, x: sx, z: sz, speed: 1.45, phase: Math.random() * 6, yaw: 0 };
+    return { ...p, active: true, path: cfg.path, idx: 0, x: sx, z: sz, speed: 1.45, phase: Math.random() * 6, yaw: 0 };
   });
 
   // Toggleable AI Grid overlay: cyan = free, red = restricted, grey = furniture or wall
@@ -742,12 +699,28 @@ function buildInteriorFloor(floorId) {
     stats: {
       rooms: labels.map((l) => ({ name: l.text, restricted: l.restricted })),
       robotCount: robotObjs.length,
-      peopleCount: peopleObjs.length,
+      get peopleCount() { return peopleObjs.filter((p) => p.active).length; },
       walkableCells: walkableCount,
       totalCells: grid.cells.length,
     },
     setGridVisible(v) {
       gridGroup.visible = v;
+    },
+    // Shows this interior as floor n: its number, its own people, robots back on their waiting cells
+    setFloor(n) {
+      sign?.set(floorCode(n), FLOOR_MAP[n].accent);
+      for (const bot of robotObjs) {
+        bot.cell = bot.home;
+        const [x, z] = cellToPos(bot.home);
+        bot.group.position.set(x, 0, z);
+      }
+      const alone = FLOORS.filter((f) => f.layout === FLOOR_MAP[n].layout).length === 1;
+      const random = seededRandom(n), always = Math.floor(random() * peopleObjs.length);
+      peopleObjs.forEach((p, i) => {
+        p.active = alone || i === always || random() < 0.6;
+        p.group.visible = p.active;
+        if (!alone) p.shirt.color.setHex(SHIRTS[Math.floor(random() * SHIRTS.length)]);
+      });
     },
     update(dt, time) {
       // Lidar rings pulse; the simulation moves the robots themselves
@@ -760,6 +733,7 @@ function buildInteriorFloor(floorId) {
 
       // Indoor people walk
       for (const p of peopleObjs) {
+        if (!p.active) continue;
         const ni = (p.idx + 1) % p.path.length;
         const [tx, tz] = p.path[ni];
         const dx = tx - p.x, dz = tz - p.z;
@@ -804,20 +778,22 @@ function buildInteriorFloor(floorId) {
 }
 
 export function createInteriorManager() {
-  const floors = {};
-  for (const id of [1, 12, 24, 36, 49, 52]) {
-    floors[id] = buildInteriorFloor(id);
-    floors[id].group.visible = false;
+  const floors = {}; // by layout id
+  for (const [layoutId, floorId] of Object.entries(INTERIORS)) {
+    floors[layoutId] = buildInteriorFloor(floorId);
+    floors[layoutId].group.visible = false;
   }
   return {
     floors,
+    has: (layoutId) => layoutId in floors,
+    // Interior of a floor number, or undefined while its layout has not been drawn yet
     get(id) {
-      return floors[id];
+      return floors[FLOOR_MAP[id].layout.id];
     },
     setActive(id) {
-      for (const [fid, obj] of Object.entries(floors)) {
-        obj.group.visible = Number(fid) === id;
-      }
+      const active = this.get(id);
+      active.setFloor(id);
+      for (const obj of Object.values(floors)) obj.group.visible = obj === active;
     },
     hideAll() {
       for (const obj of Object.values(floors)) obj.group.visible = false;

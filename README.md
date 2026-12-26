@@ -38,7 +38,11 @@ Bấm đúp vào `xem_model.bat` để xem các model robot và nội thất. C�
 | `web/js/props.js` | Hình dạng đồ vật |
 | `web/js/robot3d.js` | Hình dạng robot |
 | `web/js/main.js` | Máy quay, ánh sáng, giao diện |
-| `web/models/` | Bộ model 3D và trang xem, chưa lắp vào tòa nhà |
+| `web/models/` | Bộ model 3D và trang xem |
+| `web/bitexco/js/config.js` | Bảng gom tầng: `LAYOUTS` cho biết tầng nào dùng chung layout nào |
+| `web/bitexco/js/layouts.js` | Mặt bằng sảnh (T1) và văn phòng mở (T7–T26), đặt đồ theo lưới 14 x 10 ô |
+| `web/bitexco/js/furnish.js` | Đặt model từ `web/models` lên sàn và tính ô bị chắn |
+| `web/bitexco/js/interiors.js` | Dựng các tầng còn lại, người và robot |
 | `tests/test_building.py` | Kiểm tra bản đồ |
 
 ## Chỉnh sửa tòa nhà

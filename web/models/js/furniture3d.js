@@ -10,7 +10,7 @@ const deg = Math.PI / 180;
 const UPRIGHT = new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 0, 1), new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 1, 0));
 
 // vẽ theo kích thước thật W x D rồi thu nhỏ cho vừa w x d ô
-const fitted = (W, D, draw) => (b, w = Infinity, d = Infinity) => {
+export const fitted = (W, D, draw) => (b, w = Infinity, d = Infinity) => {
   const s = Math.min(1, (w - 2 * GAP) / W, (d - 2 * GAP) / D), frame = b.frame;
   b.frame = frame.clone().scale(new THREE.Vector3(s, s, s));
   draw(b);
@@ -94,12 +94,13 @@ const corner_sofa = fitted(3.07, 2.09, (b) => {
 
 // nét chữ khối, mỗi nét là một đoạn thẳng trong khung 0..1
 const GLYPH = {
+  B: [[0, 0, 0, 1], [0, 1, 0.7, 1], [0.7, 1, 0.7, 0.5], [0, 0.5, 0.82, 0.5], [0.82, 0.5, 0.82, 0], [0.82, 0, 0, 0]], X: [[0, 0, 0.85, 1], [0, 1, 0.85, 0]],
   R: [[0, 0, 0, 1], [0, 1, 0.8, 1], [0.8, 1, 0.8, 0.5], [0.8, 0.5, 0, 0.5], [0.35, 0.5, 0.85, 0]],
   E: [[0, 0, 0, 1], [0, 1, 0.8, 1], [0, 0.5, 0.65, 0.5], [0, 0, 0.8, 0]], C: [[0.85, 1, 0, 1], [0, 1, 0, 0], [0, 0, 0.85, 0]],
   P: [[0, 0, 0, 1], [0, 1, 0.8, 1], [0.8, 1, 0.8, 0.5], [0.8, 0.5, 0, 0.5]], T: [[0, 1, 0.9, 1], [0.45, 1, 0.45, 0]], I: [[0.45, 0, 0.45, 1]],
   O: [[0, 0, 0, 1], [0, 1, 0.85, 1], [0.85, 1, 0.85, 0], [0.85, 0, 0, 0]], N: [[0, 0, 0, 1], [0, 1, 0.85, 0], [0.85, 0, 0.85, 1]],
 };
-function lettering(b, mat, text, right, y, z, size) {
+export function lettering(b, mat, text, right, y, z, size) {
   const step = size * 0.92, left = right - text.length * step, t = size * 0.13;
   [...text].forEach((ch, i) => GLYPH[ch].forEach(([x0, y0, x1, y1]) => {
     const k = size * 0.72, dx = (x1 - x0) * k, dy = (y1 - y0) * size;

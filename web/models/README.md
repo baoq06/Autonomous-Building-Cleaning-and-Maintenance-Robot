@@ -1,6 +1,6 @@
 # Bộ model 3D
 
-Robot và nội thất dùng cho tòa nhà. Các model này **chưa được lắp vào tòa nhà**, thư mục này chỉ để xem, chia sẻ và góp thêm model.
+Robot và nội thất dùng cho tòa nhà. Hai layout của Bitexco là sảnh (T1) và văn phòng mở (T7–T26) lấy đồ từ đây, xem `web/bitexco/js/layouts.js`.
 
 ## Xem
 
@@ -38,7 +38,9 @@ Bỏ một model thì xóa file `.glb` rồi chạy lại `xem_model.bat`.
 | `danh-sach.json` | Danh sách và tên hiển thị |
 | `index.html`, `doc-glb.js` | Trang xem và bộ đọc file GLB |
 | `xem_model.py` | Cập nhật danh sách, mở trang xem |
-| `js/` | Mã dựng 8 món nội thất và 3 robot ban đầu |
+| `js/furniture3d.js` | Mã dựng 8 món nội thất theo Modern Furniture Pack |
+| `js/office3d.js` | Ghế xoay, bộ máy tính và đồ văn phòng, sảnh, thang máy, cầu thang |
+| `js/vacuum3d.js`, `mop3d.js`, `maintenance3d.js` | Mã dựng robot |
 | `xuat-glb.mjs` | Xuất lại các model đó sau khi sửa mã, cần Node.js 24: `node web/models/xuat-glb.mjs` |
 
 ## Xem qua link, không cần tải về
