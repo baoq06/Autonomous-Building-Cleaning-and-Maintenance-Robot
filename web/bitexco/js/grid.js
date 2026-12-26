@@ -55,6 +55,7 @@ export class FloorGrid {
     this.inside = new Set();
     this.blocked = new Set();
     this.restricted = new Set();
+    this.costs = new Map(); // cells that cost more than 1 to enter, see setCost
     for (let r = 0; r < GRID_H; r++) {
       for (let c = 0; c < GRID_W; c++) {
         const cell = [r, c], [x, z] = cellToPos(cell);
@@ -65,6 +66,16 @@ export class FloorGrid {
         if (this.hitsSolid(x - STAND, x + STAND, z - STAND, z + STAND)) this.blocked.add(keyOf(cell));
       }
     }
+  }
+
+  // step_cost of the problem: price of driving into this cell
+  cost(cell) {
+    return this.costs.get(keyOf(cell)) ?? 1;
+  }
+
+  // Overlapping areas do not add up, the more expensive one counts
+  setCost(cell, cost) {
+    if (cost > this.cost(cell)) this.costs.set(keyOf(cell), cost);
   }
 
   hitsSolid(x0, x1, z0, z1) {

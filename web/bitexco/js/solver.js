@@ -3,6 +3,7 @@
 // solve(request) gets:
 //   { algorithm: "BFS", limit: 12 | null, start: [r, c], goal: [r, c], grid, options }
 //   grid.neighbors(cell, options) -> [["Up", [r, c]], ...] is the actions + result of the problem.
+//   grid.cost(cell) -> step_cost of driving into that cell: 1, or more on rugs, ramps, wet floor...
 //
 // and resolves to:
 //   { steps: [{ node: [r, c], frontier: [[r, c], ...], explored: [[r, c], ...] }, ...],
@@ -71,5 +72,5 @@ function sampleSearch({ start, goal, grid, options, limit }) {
   if (!found) return { steps, path: null, cost: null };
   const path = [];
   for (let cell = goal; cell; cell = parent.get(keyOf(cell))) path.unshift(cell);
-  return { steps, path, cost: path.length - 1 };
+  return { steps, path, cost: path.slice(1).reduce((sum, cell) => sum + grid.cost(cell), 0) };
 }

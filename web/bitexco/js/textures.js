@@ -513,6 +513,38 @@ export function createInteriorFloorTextures(kind = "marble") {
       ctx.bezierCurveTo(rand() * S, rand() * S, rand() * S, rand() * S, rand() * S, rand() * S);
       ctx.stroke();
     }
+  } else if (kind === "marble_inlay") {
+    // Cream marble, brass joints and a small black diamond where four tiles meet
+    rCtx.fillStyle = "#4c4c4c";
+    rCtx.fillRect(0, 0, S, S);
+    const T = 128;
+    for (let y = 0; y < S; y += T) {
+      for (let x = 0; x < S; x += T) {
+        const v = 222 + (rand() * 14 | 0);
+        ctx.fillStyle = `rgb(${v},${v - 9},${v - 26})`;
+        ctx.fillRect(x, y, T, T);
+      }
+    }
+    ctx.strokeStyle = "rgba(150, 116, 74, 0.26)";
+    ctx.lineWidth = 1.6;
+    for (let i = 0; i < 26; i++) {
+      ctx.beginPath();
+      ctx.moveTo(rand() * S, rand() * S);
+      ctx.bezierCurveTo(rand() * S, rand() * S, rand() * S, rand() * S, rand() * S, rand() * S);
+      ctx.stroke();
+    }
+    ctx.fillStyle = "#b08a45";
+    for (let p = 0; p <= S; p += T) { ctx.fillRect(p - 1.5, 0, 3, S); ctx.fillRect(0, p - 1.5, S, 3); }
+    for (let y = 0; y <= S; y += T) {
+      for (let x = 0; x <= S; x += T) {
+        for (const [size, color] of [[21, "#b08a45"], [17, "#26211f"]]) {
+          ctx.fillStyle = color;
+          ctx.beginPath();
+          ctx.moveTo(x, y - size); ctx.lineTo(x + size, y); ctx.lineTo(x, y + size); ctx.lineTo(x - size, y);
+          ctx.fill();
+        }
+      }
+    }
   } else if (kind === "oak") {
     ctx.fillStyle = "#8d643d";
     ctx.fillRect(0, 0, S, S);

@@ -165,7 +165,7 @@ html, body {
   top: 16px;
   right: 18px;
   bottom: 18px;
-  width: 266px;
+  width: 284px;
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -261,18 +261,10 @@ html, body {
   transition: all 0.18s ease;
 }
 
-.floor-btn:hover:not(:disabled),
+.floor-btn:hover,
 .layout-row.hovered .floor-btn {
   background: rgba(255, 255, 255, 0.12);
   border-color: var(--floor-accent, var(--accent));
-}
-
-.floor-btn:disabled {
-  cursor: default;
-}
-
-.floor-btn:disabled > * {
-  opacity: 0.55;
 }
 
 .layout-row.active .floor-btn {
@@ -652,7 +644,11 @@ html, body {
     align-items: flex-start;
   }
   .right-rail {
-    width: 240px;
+    width: 256px;
+  }
+  .floor-name {
+    white-space: normal;
+    line-height: 1.15;
   }
 }
 
@@ -1080,7 +1076,7 @@ body[data-view="interior"] .sim-invite {
 /* Inside a floor the dock lives in the gap between the two side panels */
 body[data-view="interior"] .bottom-dock {
   left: 322px;
-  right: 300px;
+  right: 318px;
   transform: none;
   align-items: center;
 }

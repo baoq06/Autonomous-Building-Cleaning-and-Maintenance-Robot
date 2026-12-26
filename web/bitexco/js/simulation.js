@@ -51,6 +51,14 @@ export function createSimulation({ canvas, camera }) {
       }));
   }
 
+  const dirtSpots = () => {
+    const cells = new Set(reachable().map(keyOf));
+    return sim.floor.dirt.map((cell, i) => ({
+      text: `Vết bẩn ${i + 1}, ô ${cellName(cell)}`,
+      cell: cells.has(keyOf(cell)) && !sameCell(cell, sim.robot.cell) ? cell : null,
+    }));
+  };
+
   // Default goal: the room farthest from the robot, so the first run has something to show
   function farthestRoom() {
     const [r, c] = sim.robot.cell;
@@ -99,11 +107,20 @@ export function createSimulation({ canvas, camera }) {
     return sim.run.path ? searchLength() + moveCount() * MOVE_UNITS : searchLength() - 1;
   };
 
+  // Stains disappear behind a cleaning robot: `count` cells of the route are done
+  let cleaned = 0;
+  function showCleaned(count) {
+    if (count === cleaned) return;
+    cleaned = count;
+    sim.floor.setCleaned(new Set(count ? sim.run.path.slice(0, count).map(keyOf) : []));
+  }
+
   function load(run) {
     sim.run = run;
     sim.pos = 0;
     sim.playing = false;
     view.showRoute(null);
+    if (sim.floor) showCleaned(0);
     drawn = null;
     renderTimeline();
     draw();
@@ -192,8 +209,10 @@ export function createSimulation({ canvas, camera }) {
       sim.robot.group.position.set(ax + (bx - ax) * k, 0, az + (bz - az) * k);
       yaw = Math.atan2(bx - ax, bz - az);
       if (!sim.playing) sim.robot.group.rotation.y = yaw;
+      showCleaned(sim.robot.spec.cleans ? Math.floor(t + 0.5) + 1 : 0);
     } else {
       parkRobot();
+      showCleaned(0);
     }
     renderStatus(index, driving);
   }
@@ -224,11 +243,13 @@ export function createSimulation({ canvas, camera }) {
       return button;
     }));
 
-    const list = rooms();
-    const current = list.findIndex((room) => sameCell(room.cell, sim.goal));
+    const places = rooms(), dirt = dirtSpots(), list = [...places, ...dirt];
+    const current = list.findIndex((spot) => sameCell(spot.cell, sim.goal));
     const select = $("sim-goal");
-    select.replaceChildren(...list.map((room, i) =>
-      el("option", { value: i, textContent: room.cell ? room.text : `${room.text}, robot không vào được`, disabled: !room.cell })));
+    const optionsOf = (spots, from) => spots.map((spot, i) =>
+      el("option", { value: from + i, textContent: spot.cell ? spot.text : `${spot.text}, robot không tới được`, disabled: !spot.cell }));
+    select.replaceChildren(el("optgroup", { label: "Phòng" }, ...optionsOf(places, 0)));
+    if (dirt.length) select.append(el("optgroup", { label: "Vết bẩn cần dọn" }, ...optionsOf(dirt, places.length)));
     if (current < 0) select.prepend(el("option", { value: "", textContent: sim.goal ? `Ô ${cellName(sim.goal)}` : "Chưa có điểm đến" }));
     select.value = current < 0 ? "" : current;
 
@@ -304,9 +325,9 @@ export function createSimulation({ canvas, camera }) {
 
   // ---- Events ----
   $("sim-goal").addEventListener("change", (e) => {
-    const room = rooms()[e.target.value];
-    if (!room?.cell) return;
-    sim.goal = room.cell;
+    const spot = [...rooms(), ...dirtSpots()][e.target.value];
+    if (!spot?.cell) return;
+    sim.goal = spot.cell;
     problemChanged();
   });
   document.querySelectorAll("[data-placing]").forEach((b) => b.addEventListener("click", () => {
@@ -347,9 +368,8 @@ export function createSimulation({ canvas, camera }) {
   });
 
   return {
+    // Call leaveFloor before the floor object is switched to another storey
     enterFloor(floor) {
-      if (floor === sim.floor) return;
-      this.leaveFloor();
       sim.floor = floor;
       sim.goal = null;
       floor.group.add(view.group);

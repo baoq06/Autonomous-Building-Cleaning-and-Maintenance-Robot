@@ -1,640 +1,392 @@
-// Cutaway 3D interiors, one per layout in config.js. Floors that share a layout share one interior.
-// Shaped inside Bitexco's curved elliptical floorplate with PBR floors, glass walls, robots & people.
+// Builds the inside of a floor: the shell every floor shares (slab, outer wall, light), the furniture of
+// its layout (layouts.js), and what differs from floor to floor (number, dirt, wet floor, people).
 
 import * as THREE from "three";
 import { floorCode, FLOOR_MAP, FLOORS, ROBOT_SPECS } from "./config.js";
 import { createFurnisher } from "./furnish.js";
-import { cellToPos, collectSolids, FloorGrid, keyOf, nearestCell, RX, RZ } from "./grid.js";
+import { makeMat, mkPersonIndoor, mkRobot, mkWetSign } from "./furniture.js";
+import { cellToPos, FloorGrid, keyOf, nearestCell, RX, RZ, sameCell } from "./grid.js";
 import { PLANS } from "./layouts.js";
-import {
-  createFloorSign,
-  createInteriorFloorTextures,
-  createLeafClusterTexture,
-  createRadialGlowTexture,
-  createVietnamFlagTexture,
-} from "./textures.js";
+import { createFloorSign, createInteriorFloorTextures, createVietnamFlagTexture } from "./textures.js";
 
-function buildEllipseShape(rx, rz, segs = 64) {
-  const s = new THREE.Shape();
-  for (let i = 0; i <= segs; i++) {
-    const a = (i / segs) * Math.PI * 2;
-    const x = Math.cos(a) * rx;
-    const y = Math.sin(a) * rz;
-    if (i === 0) s.moveTo(x, y);
-    else s.lineTo(x, y);
-  }
-  return s;
-}
+const WALL_HEIGHT = 3.2;
+const WET_COST = 3;
+const DIRT_MAX = 7;
+const SHIRTS = [0x3b82f6, 0xec4899, 0x10b981, 0xf59e0b, 0xf8fafc, 0x8b5cf6, 0x0ea5e9, 0xef4444];
 
-function makeMat(color, roughness = 0.55, metalness = 0.08, extra = {}) {
-  return new THREE.MeshStandardMaterial({ color, roughness, metalness, ...extra });
-}
-
-// ---- Reusable Realistic 3D Furniture Builders ----
-
-function mkPlant(scale = 1.0) {
-  const g = new THREE.Group();
-  const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.45 * scale, 0.34 * scale, 0.62 * scale, 12), makeMat(0xe2ddd4, 0.72));
-  pot.position.y = 0.31 * scale; pot.castShadow = true;
-  const soil = new THREE.Mesh(new THREE.CylinderGeometry(0.40 * scale, 0.40 * scale, 0.08 * scale, 12), makeMat(0x3b2c20, 0.95));
-  soil.position.y = 0.60 * scale;
-  const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.05 * scale, 0.08 * scale, 0.7 * scale, 6), makeMat(0x5c4028, 0.9));
-  stem.position.y = 0.92 * scale;
-  g.add(pot, soil, stem);
-  for (let i = 0; i < 4; i++) {
-    const leaf = new THREE.Mesh(new THREE.IcosahedronGeometry((0.46 - i * 0.05) * scale, 1), makeMat(i % 2 ? 0x2f7d46 : 0x3b9654, 0.78));
-    leaf.position.set(Math.cos(i * 1.6) * 0.18 * scale, (1.28 + i * 0.14) * scale, Math.sin(i * 1.6) * 0.18 * scale);
-    leaf.scale.set(1.1, 0.85, 1.1);
-    leaf.castShadow = true;
-    g.add(leaf);
-  }
-  return g;
-}
-
-function mkTable(w = 1.9, d = 1.0, h = 0.46, glassTop = false) {
-  const g = new THREE.Group();
-  const topMat = glassTop
-    ? new THREE.MeshPhysicalMaterial({ color: 0xcbe8f6, roughness: 0.08, metalness: 0.1, transparent: true, opacity: 0.62 })
-    : makeMat(0xc49c70, 0.45, 0.06);
-  const top = new THREE.Mesh(new THREE.BoxGeometry(w, 0.08, d), topMat);
-  top.position.y = h; top.castShadow = true; top.receiveShadow = true;
-  const legMat = makeMat(0x2d3748, 0.38, 0.72);
-  for (const lx of [-w / 2 + 0.14, w / 2 - 0.14]) {
-    for (const lz of [-d / 2 + 0.14, d / 2 - 0.14]) {
-      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, h, 8), legMat);
-      leg.position.set(lx, h * 0.5, lz);
-      g.add(leg);
-    }
-  }
-  g.add(top);
-  return g;
-}
-
-function mkOfficeDesk(screenColor = 0x38bdf8) {
-  const g = new THREE.Group();
-  const top = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.08, 1.05), makeMat(0xe5e0d6, 0.5, 0.04));
-  top.position.y = 0.78; top.castShadow = true; top.receiveShadow = true;
-  const legMat = makeMat(0x334155, 0.4, 0.65);
-  for (const lx of [-0.95, 0.95]) {
-    const side = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.78, 0.9), legMat);
-    side.position.set(lx, 0.39, 0);
-    g.add(side);
-  }
-  // Dual monitors
-  for (const mx of [-0.36, 0.36]) {
-    const frame = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.42, 0.05), makeMat(0x111827, 0.3, 0.5));
-    frame.position.set(mx, 1.12, -0.26);
-    const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.60, 0.36), makeMat(screenColor, 0.15, 0.0, { emissive: screenColor, emissiveIntensity: 0.55 }));
-    scr.position.set(mx, 1.12, -0.232);
-    g.add(frame, scr);
-  }
-  // Ergonomic swivel chair
-  const chMat = makeMat(0x1f2937, 0.72, 0.12);
-  const cBase = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.34, 0.46, 8), legMat);
-  cBase.position.set(0, 0.23, 0.72);
-  const cSeat = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.12, 0.58), chMat);
-  cSeat.position.set(0, 0.48, 0.72); cSeat.castShadow = true;
-  const cBack = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.64, 0.10), chMat);
-  cBack.position.set(0, 0.84, 0.98);
-  g.add(top, cBase, cSeat, cBack);
-  return g;
-}
-
-function mkBookshelf() {
-  const g = new THREE.Group();
-  const wood = makeMat(0x7c5332, 0.65, 0.06);
-  const back = new THREE.Mesh(new THREE.BoxGeometry(2.6, 2.3, 0.48), wood);
-  back.position.y = 1.15; back.castShadow = true;
-  g.add(back);
-  const cols = [0xdc2626, 0x2563eb, 0xf59e0b, 0x10b981, 0x7c3aed, 0xe2e8f0];
-  for (let row = 0; row < 4; row++) {
-    const sy = 0.26 + row * 0.52;
-    for (let b = 0; b < 8; b++) {
-      const book = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.36, 0.34), makeMat(cols[(row + b) % cols.length], 0.72));
-      book.position.set(-1.02 + b * 0.29, sy + 0.18, 0.12);
-      g.add(book);
-    }
-  }
-  return g;
-}
-
-function mkServerRack(ledMats, variant = 0) {
-  const g = new THREE.Group();
-  const cab = new THREE.Mesh(new THREE.BoxGeometry(1.1, 2.55, 1.05), makeMat(0x111827, 0.38, 0.72));
-  cab.position.y = 1.275; cab.castShadow = true;
-  g.add(cab);
-  for (let i = 0; i < 6; i++) {
-    const ledM = makeMat(0x22c55e, 0.2, 0.0, { emissive: 0x22c55e, emissiveIntensity: 1.4 });
-    ledMats.push({ mat: ledM, offset: variant * 1.3 + i * 0.7 });
-    const bar = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.08, 0.04), ledM);
-    bar.position.set(0, 0.45 + i * 0.36, 0.53);
-    g.add(bar);
-  }
-  return g;
-}
-
-function mkChargingDock(pulseMats, idx = 0) {
-  const g = new THREE.Group();
-  const pad = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.10, 1.3), makeMat(0x1e293b, 0.42, 0.55));
-  pad.position.y = 0.05;
-  const glowM = makeMat(0x10b981, 0.2, 0.0, { emissive: 0x10b981, emissiveIntensity: 1.2 });
-  pulseMats.push({ mat: glowM, offset: idx * 1.4 });
-  const ring = new THREE.Mesh(new THREE.RingGeometry(0.32, 0.48, 24), glowM);
-  ring.rotation.x = -Math.PI / 2;
-  ring.position.y = 0.11;
-  const tower = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.15, 0.30), makeMat(0xf1f5f9, 0.35, 0.2));
-  tower.position.set(0, 0.62, -0.45); tower.castShadow = true;
-  const led = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.10, 0.05), glowM);
-  led.position.set(0, 0.92, -0.29);
-  g.add(pad, ring, tower, led);
-  g.userData.walkable = true;
-  return g;
-}
-
-function mkElevatorBank() {
-  const g = new THREE.Group();
-  const steel = makeMat(0x94a3b8, 0.26, 0.88);
-  const dark = makeMat(0x1e293b, 0.45, 0.6);
-  const back = new THREE.Mesh(new THREE.BoxGeometry(0.5, 2.5, 6.2), dark);
-  back.position.set(-0.25, 1.25, 0);
-  g.add(back);
-  for (const dz of [-1.8, 0, 1.8]) {
-    const door = new THREE.Mesh(new THREE.BoxGeometry(0.12, 2.2, 1.4), steel);
-    door.position.set(0.02, 1.1, dz);
-    g.add(door);
-  }
-  return g;
-}
-
-function mkStaircase() {
-  const g = new THREE.Group();
-  const stepMat = makeMat(0xd6d1c7, 0.6);
-  const railMat = makeMat(0x334155, 0.35, 0.78);
-  for (let i = 0; i < 9; i++) {
-    const st = new THREE.Mesh(new THREE.BoxGeometry(0.45, (i + 1) * 0.24, 3.2), stepMat);
-    st.position.set(i * 0.44 - 1.6, (i + 1) * 0.12, 0);
-    st.castShadow = true; st.receiveShadow = true;
-    g.add(st);
-  }
-  for (const rz of [-1.58, 1.58]) {
-    const rail = new THREE.Mesh(new THREE.BoxGeometry(3.9, 0.08, 0.08), railMat);
-    rail.position.set(0.2, 1.7, rz);
-    rail.rotation.z = 0.46;
-    g.add(rail);
-  }
-  return g;
-}
-
-function mkRobot(type) {
-  const spec = ROBOT_SPECS[type];
-  const g = new THREE.Group();
-  const bodyM = new THREE.MeshPhysicalMaterial({ color: spec.body, roughness: 0.24, metalness: 0.35, clearcoat: 0.9 });
-  const trimM = new THREE.MeshStandardMaterial({ color: spec.trim, emissive: spec.trim, emissiveIntensity: 0.85, roughness: 0.25 });
-  const darkM = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.32, metalness: 0.55 });
-
-  if (type === "maint_bot") {
-    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.56, 0.62, 0.34, 24), bodyM);
-    base.position.y = 0.20; base.castShadow = true;
-    const bumper = new THREE.Mesh(new THREE.TorusGeometry(0.58, 0.035, 8, 28), trimM);
-    bumper.rotation.x = Math.PI / 2; bumper.position.y = 0.34;
-    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.52, 0.44), darkM);
-    torso.position.y = 0.64; torso.castShadow = true;
-    const visor = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.14, 0.06), trimM);
-    visor.position.set(0, 0.72, 0.22);
-    const lidar = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 0.18, 16), darkM);
-    lidar.position.y = 0.98;
-    g.add(base, bumper, torso, visor, lidar);
-  } else {
-    const puck = new THREE.Mesh(new THREE.CylinderGeometry(0.58, 0.64, 0.26, 28), bodyM);
-    puck.position.y = 0.16; puck.castShadow = true;
-    const ringTrim = new THREE.Mesh(new THREE.TorusGeometry(0.52, 0.03, 8, 32), trimM);
-    ringTrim.rotation.x = Math.PI / 2; ringTrim.position.y = 0.29;
-    const dome = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 0.12, 20), darkM);
-    dome.position.set(0, 0.34, 0.18);
-    g.add(puck, ringTrim, dome);
-  }
-  const lidarRing = new THREE.Mesh(
-    new THREE.RingGeometry(0.68, 0.78, 32),
-    new THREE.MeshBasicMaterial({ color: spec.ring, transparent: true, opacity: 0.68, side: THREE.DoubleSide })
-  );
-  lidarRing.rotation.x = -Math.PI / 2;
-  lidarRing.position.y = 0.045;
-  g.add(lidarRing);
-  return { group: g, lidarRing };
-}
-
-function mkPersonIndoor(shirtHex) {
-  const g = new THREE.Group();
-  const sMat = makeMat(shirtHex, 0.75);
-  const pMat = makeMat(0x1e293b, 0.82);
-  const skinMat = makeMat(0xecd1b6, 0.7);
-  const lLeg = new THREE.Mesh(new THREE.CapsuleGeometry(0.11, 0.52, 4, 8), pMat);
-  lLeg.position.set(-0.12, 0.42, 0);
-  const rLeg = lLeg.clone(); rLeg.position.x = 0.12;
-  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.20, 0.42, 4, 8), sMat);
-  torso.position.y = 1.06; torso.castShadow = true;
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.18, 12, 10), skinMat);
-  head.position.y = 1.54; head.castShadow = true;
-  const hair = new THREE.Mesh(new THREE.SphereGeometry(0.19, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), makeMat(0x231f20, 0.82));
-  hair.position.y = 1.57;
-  g.add(lLeg, rLeg, torso, head, hair);
-  return { group: g, lLeg, rLeg, shirt: sMat };
-}
-
-// Interiors that exist so far, by layout id. The number is the floor each one was first drawn for.
-const INTERIORS = { lobby: 1, office_open: 24, office_rooms: 36, skydeck: 49, helipad: 52 };
-
-// Layouts in PLANS are furnished from web/models (layouts.js); the others are still drawn below
-const planOf = (floorId) => PLANS[FLOOR_MAP[floorId].layout.id];
-
+// Same floor number, same numbers: every visit starts from the same situation
 function seededRandom(seed) {
   let s = seed * 2654435761 >>> 0;
   return () => (s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296;
 }
 
-const SHIRTS = [0x3b82f6, 0xec4899, 0x10b981, 0xf59e0b, 0xf8fafc, 0x8b5cf6, 0x0ea5e9, 0xef4444];
+// ---- Shell ----
+function addShell(group, plan) {
+  const shape = new THREE.Shape().absellipse(0, 0, RX, RZ, 0, Math.PI * 2);
 
-function buildInteriorFloor(floorId) {
-  const meta = FLOOR_MAP[floorId];
-  const group = new THREE.Group();
-  const ledMats = [];
-  const pulseMats = [];
-  let spinning = [];
-  let flagMesh = null;
-  let flagBasePos = null;
-
-  // Floor texture per floor function
-  const texKind = floorId === 1 ? "marble"
-    : floorId === 12 ? "oak"
-    : floorId === 24 ? "office_tile"
-    : floorId === 36 ? "lab_epoxy"
-    : floorId === 49 ? "carpet"
-    : "oak";
-
-  const floorTex = createInteriorFloorTextures(texKind);
-  const slabShape = buildEllipseShape(RX, RZ, 64);
-  const slabGeom = new THREE.ExtrudeGeometry(slabShape, { depth: 0.72, bevelEnabled: true, bevelThickness: 0.08, bevelSize: 0.08, bevelSegments: 2 });
-  slabGeom.rotateX(Math.PI / 2);
-  const slabMat = new THREE.MeshStandardMaterial({
-    map: floorTex.map,
-    roughnessMap: floorTex.roughnessMap,
-    bumpMap: floorTex.bumpMap,
-    bumpScale: 0.03,
-    roughness: texKind === "marble" ? 0.34 : texKind === "carpet" ? 0.90 : 0.52,
-    metalness: texKind === "marble" ? 0.12 : 0.06,
-  });
-  const sideMat = makeMat(0x212936, 0.52, 0.55);
-  const slab = new THREE.Mesh(slabGeom, [sideMat, sideMat]);
+  const slabGeometry = new THREE.ExtrudeGeometry(shape, { depth: 0.72, bevelEnabled: true, bevelThickness: 0.08, bevelSize: 0.08, bevelSegments: 2, curveSegments: 64 });
+  const slab = new THREE.Mesh(slabGeometry.rotateX(Math.PI / 2), makeMat(0x212936, 0.52, 0.55));
   slab.position.y = -0.08;
-  slab.receiveShadow = true;
-  slab.castShadow = true;
-  group.add(slab);
+  slab.castShadow = slab.receiveShadow = true;
 
-  // Crisp flat PBR floor finish surface sitting exactly at y = 0.006 with clean normalized UVs
-  const floorCapGeom = new THREE.ShapeGeometry(slabShape, 64);
-  floorCapGeom.rotateX(-Math.PI / 2);
-  const uvAttr = floorCapGeom.attributes.uv;
-  const posAttr = floorCapGeom.attributes.position;
-  for (let i = 0; i < posAttr.count; i++) {
-    uvAttr.setXY(i, posAttr.getX(i) / (RX * 2) + 0.5, posAttr.getZ(i) / (RZ * 2) + 0.5);
-  }
-  uvAttr.needsUpdate = true;
-  const floorCap = new THREE.Mesh(floorCapGeom, slabMat);
-  floorCap.position.y = 0.006;
-  floorCap.receiveShadow = true;
-  group.add(floorCap);
+  const tex = createInteriorFloorTextures(plan.floor);
+  const topGeometry = new THREE.ShapeGeometry(shape, 64).rotateX(-Math.PI / 2);
+  const uv = topGeometry.attributes.uv, pos = topGeometry.attributes.position;
+  for (let i = 0; i < pos.count; i++) uv.setXY(i, pos.getX(i) / (RX * 2) + 0.5, pos.getZ(i) / (RZ * 2) + 0.5);
+  const top = new THREE.Mesh(topGeometry, new THREE.MeshStandardMaterial({
+    map: tex.map, roughnessMap: tex.roughnessMap, bumpMap: tex.bumpMap, bumpScale: 0.03,
+    roughness: { marble: 0.34, marble_inlay: 0.32, terrazzo: 0.42, carpet: 0.9, concrete: 0.85 }[plan.floor] ?? 0.52,
+    metalness: plan.floor === "marble" ? 0.12 : 0.06,
+  }));
+  top.position.y = 0.006;
+  top.receiveShadow = true;
+  group.add(slab, top);
 
-  // Subtle curved back-half translucent glass curtain wall (front half stays open cutaway!)
-  const glassMat = new THREE.MeshPhysicalMaterial({
-    color: 0x9bd2f2,
-    roughness: 0.08,
-    metalness: 0.12,
-    transparent: true,
-    opacity: 0.28,
-    side: THREE.DoubleSide,
-    depthWrite: false,
-  });
-  const wallHeight = 3.2;
-  const arcSegs = 40;
-  const arcPos = [];
-  const arcIdx = [];
-  for (let i = 0; i <= arcSegs; i++) {
-    const a = Math.PI + (i / arcSegs) * Math.PI; // back half (-Z)
-    const x = Math.cos(a) * RX;
-    const z = Math.sin(a) * RZ;
-    arcPos.push(x, 0, z, x, wallHeight, z);
+  // Back half of the outer wall; the front stays open so the floor can be seen
+  const concrete = plan.shell === "concrete";
+  const points = [], index = [], SEGMENTS = 40;
+  for (let i = 0; i <= SEGMENTS; i++) {
+    const a = Math.PI + (i / SEGMENTS) * Math.PI;
+    const x = Math.cos(a) * RX, z = Math.sin(a) * RZ;
+    points.push(x, 0, z, x, WALL_HEIGHT, z);
+    if (i < SEGMENTS) index.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
   }
-  for (let i = 0; i < arcSegs; i++) {
-    const p = i * 2;
-    arcIdx.push(p, p + 1, p + 2, p + 1, p + 3, p + 2);
-  }
-  const arcGeom = new THREE.BufferGeometry();
-  arcGeom.setAttribute("position", new THREE.Float32BufferAttribute(arcPos, 3));
-  arcGeom.setIndex(arcIdx);
-  arcGeom.computeVertexNormals();
-  group.add(new THREE.Mesh(arcGeom, glassMat));
-
-  // Aluminum mullions along back curve
-  const mulMat = makeMat(0x475569, 0.35, 0.78);
+  const wall = new THREE.BufferGeometry();
+  wall.setAttribute("position", new THREE.Float32BufferAttribute(points, 3));
+  wall.setIndex(index);
+  wall.computeVertexNormals();
+  group.add(new THREE.Mesh(wall, concrete
+    ? new THREE.MeshStandardMaterial({ color: 0x7d8792, roughness: 0.9, side: THREE.DoubleSide })
+    : new THREE.MeshPhysicalMaterial({ color: 0x9bd2f2, roughness: 0.08, metalness: 0.12, transparent: true, opacity: 0.28, side: THREE.DoubleSide, depthWrite: false })));
+  const posts = new THREE.InstancedMesh(new THREE.BoxGeometry(0.14, WALL_HEIGHT + 0.12, 0.14),
+    concrete ? makeMat(0x59626d, 0.5, 0.1) : makeMat(0x475569, 0.35, 0.78), 11);
   for (let i = 0; i <= 10; i++) {
     const a = Math.PI + (i / 10) * Math.PI;
-    const m = new THREE.Mesh(new THREE.BoxGeometry(0.14, wallHeight + 0.12, 0.14), mulMat);
-    m.position.set(Math.cos(a) * RX, wallHeight * 0.5, Math.sin(a) * RZ);
-    group.add(m);
+    posts.setMatrixAt(i, new THREE.Matrix4().makeTranslation(Math.cos(a) * RX, WALL_HEIGHT * 0.5, Math.sin(a) * RZ));
   }
+  group.add(posts);
 
-  // Balanced warm architectural fill light (no blown-out white glare!)
-  const fillLight = new THREE.PointLight(0xffe9c7, 6.5, 42, 1.8);
-  fillLight.position.set(0, 7.2, 2.0);
-  group.add(fillLight);
+  const light = new THREE.PointLight(0xffe9c7, 6.5, 42, 1.8);
+  light.position.set(0, 7.2, 2.0);
+  group.add(light);
+}
 
-  // Everything added from here on is something a robot can bump into
-  const firstSolid = group.children.length;
-
-  // Common vertical core (Elevators on West, Staircase on East). Plans bring their own, in the same place.
-  if (!planOf(floorId)) {
-    const elev = mkElevatorBank();
-    elev.position.set(-12.2, 0, 0);
-    group.add(elev);
-    const stairs = mkStaircase();
-    stairs.position.set(10.6, 0, -2.5);
-    stairs.rotation.y = Math.PI / 2;
-    group.add(stairs);
-  }
-
-  const partMat = new THREE.MeshPhysicalMaterial({ color: 0xbcdcf2, roughness: 0.1, transparent: true, opacity: 0.36 });
-  const solidPartMat = makeMat(0xdfe5ee, 0.6, 0.06);
-  const mkWall = (x, z, w, d, h = 1.65, glass = false) => {
-    const wm = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), glass ? partMat : solidPartMat);
-    wm.position.set(x, h * 0.5, z);
-    wm.castShadow = !glass;
-    group.add(wm);
+// Vietnamese flag on a pole at (x, z). Returns the function that makes it wave.
+function addFlag(group, x, z) {
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 4.4, 8), makeMat(0xe2e8f0, 0.25, 0.85));
+  pole.position.set(x, 2.2, z);
+  const cloth = new THREE.PlaneGeometry(2.8, 1.85, 16, 6).translate(1.4, 0, 0);
+  const rest = cloth.attributes.position.array.slice();
+  const flag = new THREE.Mesh(cloth, makeMat(0xffffff, 0.72, 0.05, { map: createVietnamFlagTexture(), side: THREE.DoubleSide }));
+  flag.position.set(x, 3.55, z);
+  group.add(pole, flag);
+  return (time) => {
+    const attr = cloth.attributes.position;
+    for (let i = 0; i < attr.count; i++) {
+      const bx = rest[i * 3];
+      attr.setZ(i, Math.sin(bx * 2.8 - time * 5.0) * (bx / 2.8) * 0.28);
+    }
+    attr.needsUpdate = true;
+    cloth.computeVertexNormals();
   };
+}
 
-  // Floor-specific realistic furnishings & room labels
-  const labels = [];
-  const robots = [];
-  const people = [];
-  let plan = null, planSolids = [], sign = null;
-
-  const place = (obj, x, z, rotY = 0) => {
-    obj.position.set(x, 0, z);
-    obj.rotation.y = rotY;
-    group.add(obj);
-  };
-
-  if (planOf(floorId)) {
-    const furnisher = createFurnisher(group);
-    plan = planOf(floorId)(furnisher);
-    furnisher.build();
-    spinning = furnisher.spinning;
-    planSolids = furnisher.solids;
-    labels.push(...plan.labels);
-    robots.push(...plan.robots);
-    people.push(...plan.people);
-    sign = createFloorSign();
-    const plate = new THREE.Mesh(new THREE.PlaneGeometry(plan.sign.size, plan.sign.size), new THREE.MeshBasicMaterial({ map: sign.texture, transparent: true }));
-    plate.position.set(...plan.sign.position);
-    group.add(plate);
-  } else if (floorId === 12) {
-    // T12: Seminar Classroom & Quiet Library
-    mkWall(0, -3.8, 0.22, 6.2, 1.65, true);
-    // Classroom (left) — wall display + teacher desk + 6 student desks
-    const screen = new THREE.Mesh(new THREE.BoxGeometry(5.2, 2.1, 0.14), makeMat(0x0f172a, 0.25, 0.4, { emissive: 0x1d4ed8, emissiveIntensity: 0.35 }));
-    screen.position.set(-5.8, 1.85, -7.2);
-    group.add(screen);
-    place(mkOfficeDesk(0x38bdf8), -5.8, -5.0, 0);
-    for (const rowZ of [-1.8, 1.2, 4.0]) {
-      for (const colX of [-7.6, -4.2]) {
-        place(mkOfficeDesk(0x60a5fa), colX, rowZ, 0);
-      }
-    }
-    // Library (right) — bookshelves + reading tables + warm rug
-    const rug = new THREE.Mesh(new THREE.CircleGeometry(4.2, 32), makeMat(0x7c5a44, 0.92));
-    rug.rotation.x = -Math.PI / 2; rug.position.set(5.4, 0.02, 2.0);
-    group.add(rug);
-    place(mkBookshelf(), 3.2, -5.8, 0);
-    place(mkBookshelf(), 6.4, -5.8, 0);
-    place(mkBookshelf(), 8.8, -2.5, -Math.PI / 2);
-    place(mkTable(3.2, 1.3, 0.78, false), 4.8, 0.6, 0);
-    place(mkTable(3.2, 1.3, 0.78, false), 4.8, 3.8, 0);
-    place(mkPlant(1.0), 8.2, 4.2);
-    labels.push(
-      { text: "Phòng Hội thảo / Học", pos: [-5.8, 2.8, -2.2], restricted: false },
-      { text: "Thư viện yên tĩnh", pos: [5.4, 2.8, 0.6], restricted: false }
-    );
-    robots.push({ type: "quiet_clean", home: [1.6, 0.8] });
-    robots.push({ type: "heavy_clean", home: [-10.2, 0] });
-    people.push({ shirt: 0xf59e0b, path: [[2.2, -3.2], [7.2, -3.2], [7.2, 2.4]] });
-  } else if (floorId === 36) {
-    // T36: AI & Robotics Lab + Restricted Data Center
-    mkWall(1.4, -2.5, 0.24, 9.2, 1.85, true);
-    // Hazard floor in Data Center (right)
-    const srvFloor = new THREE.Mesh(new THREE.PlaneGeometry(7.6, 7.6), makeMat(0xffffff, 0.65, 0.1, { map: createInteriorFloorTextures("hazard").map }));
-    srvFloor.rotation.x = -Math.PI / 2; srvFloor.position.set(5.6, 0.02, -1.6);
-    group.add(srvFloor);
-    // 4 Server Racks with blinking LEDs
-    for (let i = 0; i < 4; i++) {
-      place(mkServerRack(ledMats, i), 3.2 + i * 1.55, -3.8, 0);
-    }
-    // AI Lab workbenches (left)
-    for (const [lx, lz] of [[-7.2, -3.6], [-3.2, -3.6], [-7.2, 1.4], [-3.2, 1.4]]) {
-      const bench = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.96, 1.3), makeMat(0x1f2937, 0.35, 0.35));
-      bench.position.set(lx, 0.48, lz); bench.castShadow = true;
-      const scope = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.45, 0.5), makeMat(0x0ea5e9, 0.2, 0.2, { emissive: 0x0ea5e9, emissiveIntensity: 0.45 }));
-      scope.position.set(lx - 0.6, 1.18, lz);
-      group.add(bench, scope);
-    }
-    place(mkChargingDock(pulseMats, 0), -5.0, 5.6, Math.PI);
-    labels.push(
-      { text: "Phòng Thí nghiệm AI", pos: [-5.2, 2.7, -1.2], restricted: false },
-      { text: "Phòng Server (Hạn chế)", pos: [5.6, 3.2, -2.5], restricted: true },
-      { text: "Trạm sạc phụ", pos: [-5.0, 2.2, 5.6], restricted: false }
-    );
-    robots.push({ type: "maint_bot", home: [-9.2, -1.1] });
-    robots.push({ type: "quiet_clean", home: [-8.6, 3.8] });
-    people.push({ shirt: 0xf8fafc, path: [[-5.2, -1.2], [-1.2, -1.2], [-1.2, 3.6]] });
+// ---- Grid overlay (key G) ----
+const GRID_STYLE = {
+  free: { fill: 0x06b6d4, line: 0x22d3ee, opacity: 0.2 },
+  costly: { fill: 0xf59e0b, line: 0xfbbf24, opacity: 0.5 },
+  restricted: { fill: 0xef4444, line: 0xf87171, opacity: 0.36 },
+  blocked: { fill: 0x1e293b, line: 0x475569, opacity: 0.62 },
+};
+const costTextures = new Map();
+function costTexture(cost) {
+  if (!costTextures.has(cost)) {
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 64;
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#ffffff";
+    ctx.strokeStyle = "rgba(20, 12, 0, 0.8)";
+    ctx.lineWidth = 7;
+    ctx.font = '700 46px "Segoe UI", sans-serif';
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.strokeText(cost, 32, 34);
+    ctx.fillText(cost, 32, 34);
+    costTextures.set(cost, new THREE.CanvasTexture(canvas));
   }
+  return costTextures.get(cost);
+}
 
-  if (plan?.flag) {
-    // Vietnamese flag waving at the tip of the helipad
-    const [flagX, flagZ] = plan.flag;
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 4.4, 8), makeMat(0xe2e8f0, 0.25, 0.85));
-    pole.position.set(flagX, 2.2, flagZ);
-    group.add(pole);
-    const fGeom = new THREE.PlaneGeometry(2.8, 1.85, 16, 6);
-    fGeom.translate(1.4, 0, 0);
-    flagMesh = new THREE.Mesh(fGeom, makeMat(0xffffff, 0.72, 0.05, { map: createVietnamFlagTexture(), side: THREE.DoubleSide }));
-    flagMesh.position.set(flagX, 3.55, flagZ);
-    flagBasePos = fGeom.attributes.position.array.slice();
-    group.add(flagMesh);
-  }
-
-  const grid = new FloorGrid(
-    plan ? planSolids : collectSolids(group.children.slice(firstSolid)),
-    plan ? plan.isRestricted : (x, z) => floorId === 36 && x > 1.8 && z < 2.2
-  );
-
-  // Instantiate robots & indoor people. Robots wait on a free cell until a simulation drives them.
-  const taken = new Set();
-  const robotObjs = robots.map((cfg) => {
-    const r = mkRobot(cfg.type);
-    const spec = { ...ROBOT_SPECS[cfg.type], ...(cfg.name ? { name: cfg.name } : {}) };
-    const free = grid.cells.filter((cell) => grid.passable(cell, { access: spec.access, occupied: taken }));
-    const cell = nearestCell(free, ...cfg.home);
-    taken.add(keyOf(cell));
-    const [sx, sz] = cellToPos(cell);
-    r.group.position.set(sx, 0, sz);
-    group.add(r.group);
-    return { ...r, type: cfg.type, spec, cell, home: cell, phase: Math.random() * 6 };
+function createOverlay(grid) {
+  const group = new THREE.Group();
+  group.visible = false;
+  const tileGeometry = new THREE.PlaneGeometry(1.72, 1.48).rotateX(-Math.PI / 2);
+  const edgeGeometry = new THREE.EdgesGeometry(new THREE.PlaneGeometry(1.76, 1.52).rotateX(-Math.PI / 2));
+  const numberGeometry = new THREE.PlaneGeometry(0.8, 0.8).rotateX(-Math.PI / 2);
+  const tiles = grid.cells.map((cell) => {
+    const [x, z] = cellToPos(cell);
+    const tile = new THREE.Mesh(tileGeometry, new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false }));
+    const edge = new THREE.LineSegments(edgeGeometry, new THREE.LineBasicMaterial({ transparent: true, opacity: 0.78 }));
+    const number = new THREE.Mesh(numberGeometry, new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false }));
+    tile.position.set(x, 0.06, z);
+    edge.position.set(x, 0.065, z);
+    number.position.set(x, 0.07, z);
+    group.add(tile, edge, number);
+    return { cell, tile, edge, number };
   });
-  const peopleObjs = people.map((cfg) => {
-    const p = mkPersonIndoor(cfg.shirt);
-    const [sx, sz] = cfg.path[0];
-    p.group.position.set(sx, 0, sz);
-    group.add(p.group);
-    return { ...p, active: true, path: cfg.path, idx: 0, x: sx, z: sz, speed: 1.45, phase: Math.random() * 6, yaw: 0 };
-  });
-
-  // Toggleable AI Grid overlay: cyan = free, red = restricted, grey = furniture or wall
-  const gridGroup = new THREE.Group();
-  gridGroup.visible = false;
-  const GRID_STYLE = {
-    free: { fill: 0x06b6d4, line: 0x22d3ee, opacity: 0.20 },
-    restricted: { fill: 0xef4444, line: 0xf87171, opacity: 0.36 },
-    blocked: { fill: 0x1e293b, line: 0x475569, opacity: 0.62 },
-  };
-  let walkableCount = 0;
-  for (const cell of grid.cells) {
-    const [gx, gz] = cellToPos(cell);
-    const kind = grid.blocked.has(keyOf(cell)) ? "blocked" : grid.restricted.has(keyOf(cell)) ? "restricted" : "free";
-    if (kind === "free") walkableCount++;
-    const style = GRID_STYLE[kind];
-    const tile = new THREE.Mesh(
-      new THREE.PlaneGeometry(1.72, 1.48),
-      new THREE.MeshBasicMaterial({ color: style.fill, transparent: true, opacity: style.opacity, side: THREE.DoubleSide, depthWrite: false })
-    );
-    tile.rotation.x = -Math.PI / 2;
-    tile.position.set(gx, 0.06, gz);
-    const border = new THREE.LineSegments(
-      new THREE.EdgesGeometry(new THREE.PlaneGeometry(1.76, 1.52)),
-      new THREE.LineBasicMaterial({ color: style.line, transparent: true, opacity: 0.78 })
-    );
-    border.rotation.x = -Math.PI / 2;
-    border.position.set(gx, 0.065, gz);
-    gridGroup.add(tile, border);
-  }
-  group.add(gridGroup);
-
   return {
-    id: floorId,
-    meta,
     group,
-    labels,
-    grid,
-    robots: robotObjs,
-    gridGroup,
-    stats: {
-      rooms: labels.map((l) => ({ name: l.text, restricted: l.restricted })),
-      robotCount: robotObjs.length,
-      get peopleCount() { return peopleObjs.filter((p) => p.active).length; },
-      walkableCells: walkableCount,
-      totalCells: grid.cells.length,
-    },
-    setGridVisible(v) {
-      gridGroup.visible = v;
-    },
-    // Shows this interior as floor n: its number, its own people, robots back on their waiting cells
-    setFloor(n) {
-      sign?.set(floorCode(n), FLOOR_MAP[n].accent);
-      for (const bot of robotObjs) {
-        bot.cell = bot.home;
-        const [x, z] = cellToPos(bot.home);
-        bot.group.position.set(x, 0, z);
-      }
-      const alone = FLOORS.filter((f) => f.layout === FLOOR_MAP[n].layout).length === 1;
-      const random = seededRandom(n), always = Math.floor(random() * peopleObjs.length);
-      peopleObjs.forEach((p, i) => {
-        p.active = alone || i === always || random() < 0.6;
-        p.group.visible = p.active;
-        if (!alone) p.shirt.color.setHex(SHIRTS[Math.floor(random() * SHIRTS.length)]);
-      });
-    },
-    update(dt, time) {
-      // Lidar rings pulse; the simulation moves the robots themselves
-      for (const bot of robotObjs) {
-        bot.phase += dt * 3.0;
-        const pulse = 0.92 + 0.28 * Math.sin(bot.phase);
-        bot.lidarRing.scale.setScalar(pulse);
-        bot.lidarRing.material.opacity = 0.85 - (pulse - 0.92) * 1.4;
-      }
-
-      // Indoor people walk
-      for (const p of peopleObjs) {
-        if (!p.active) continue;
-        const ni = (p.idx + 1) % p.path.length;
-        const [tx, tz] = p.path[ni];
-        const dx = tx - p.x, dz = tz - p.z;
-        const d = Math.hypot(dx, dz);
-        if (d <= p.speed * dt + 0.04) {
-          p.x = tx; p.z = tz; p.idx = ni;
-        } else {
-          p.x += (dx / d) * p.speed * dt;
-          p.z += (dz / d) * p.speed * dt;
-          p.phase += dt * 6.5;
-          p.group.rotation.y = Math.atan2(dx, dz);
-        }
-        p.group.position.set(p.x, 0, p.z);
-        const sw = Math.sin(p.phase) * 0.36;
-        p.lLeg.rotation.x = sw; p.rLeg.rotation.x = -sw;
-      }
-
-      // Server blinking LEDs
-      for (const l of ledMats) {
-        const on = Math.sin(time * 5.0 + l.offset) > 0;
-        l.mat.emissive.setHex(on ? 0x22c55e : 0x38bdf8);
-        l.mat.emissiveIntensity = on ? 1.6 : 0.7;
-      }
-      // Charging dock pulse
-      for (const pm of pulseMats) {
-        pm.mat.emissiveIntensity = 0.7 + 0.7 * (0.5 + 0.5 * Math.sin(time * 3.0 + pm.offset));
-      }
-      // Helicopter idling rotor
-      for (const part of spinning) part.rotation.y += dt * 6.2;
-      // Waving flag on Floor 52 helipad
-      if (flagMesh && flagBasePos) {
-        const attr = flagMesh.geometry.attributes.position;
-        for (let i = 0; i < attr.count; i++) {
-          const bx = flagBasePos[i * 3];
-          attr.setZ(i, Math.sin(bx * 2.8 - time * 5.0) * (bx / 2.8) * 0.28);
-        }
-        attr.needsUpdate = true;
-        flagMesh.geometry.computeVertexNormals();
+    refresh() {
+      for (const { cell, tile, edge, number } of tiles) {
+        const key = keyOf(cell), cost = grid.cost(cell);
+        const kind = grid.blocked.has(key) ? "blocked" : grid.restricted.has(key) ? "restricted" : cost > 1 ? "costly" : "free";
+        tile.material.color.setHex(GRID_STYLE[kind].fill);
+        tile.material.opacity = GRID_STYLE[kind].opacity;
+        edge.material.color.setHex(GRID_STYLE[kind].line);
+        number.visible = cost > 1 && kind !== "blocked";
+        if (number.visible) { number.material.map = costTexture(cost); number.material.needsUpdate = true; }
       }
     },
   };
 }
 
-export function createInteriorManager() {
-  const floors = {}; // by layout id
-  for (const [layoutId, floorId] of Object.entries(INTERIORS)) {
-    floors[layoutId] = buildInteriorFloor(floorId);
-    floors[layoutId].group.visible = false;
+// ---- Dirt and wet floor ----
+let stainTexture = null;
+function mkStain() {
+  if (!stainTexture) {
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 128;
+    const ctx = canvas.getContext("2d"), rand = seededRandom(42);
+    for (let i = 0; i < 46; i++) {
+      const a = rand() * Math.PI * 2, d = rand() ** 1.5 * 46, r = 4 + rand() * 15 * (1 - d / 60);
+      ctx.fillStyle = `rgba(${64 + (rand() * 26 | 0)}, 44, 24, 0.42)`;
+      ctx.beginPath();
+      ctx.arc(64 + Math.cos(a) * d, 64 + Math.sin(a) * d, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    stainTexture = new THREE.CanvasTexture(canvas);
+    stainTexture.colorSpace = THREE.SRGBColorSpace;
   }
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1.35, 1.2).rotateX(-Math.PI / 2),
+    new THREE.MeshStandardMaterial({ map: stainTexture, transparent: true, depthWrite: false, roughness: 0.7 }));
+  mesh.position.y = 0.03;
+  return mesh;
+}
+
+function mkPuddle() {
+  const shape = new THREE.Shape();
+  shape.moveTo(-0.85, 0);
+  shape.bezierCurveTo(-0.9, 0.7, -0.2, 0.55, 0.1, 0.68);
+  shape.bezierCurveTo(0.8, 0.8, 0.95, 0.2, 0.84, -0.12);
+  shape.bezierCurveTo(0.75, -0.75, 0.1, -0.5, -0.25, -0.64);
+  shape.bezierCurveTo(-0.7, -0.75, -0.8, -0.4, -0.85, 0);
+  const mesh = new THREE.Mesh(new THREE.ShapeGeometry(shape, 12).rotateX(-Math.PI / 2),
+    new THREE.MeshPhysicalMaterial({ color: 0x5fb3e8, roughness: 0.04, metalness: 0.1, transparent: true, opacity: 0.55, depthWrite: false }));
+  mesh.position.y = 0.034;
+  return mesh;
+}
+
+// ---- One layout, ready to be shown as any of its floors ----
+function buildLayout(layoutId) {
+  const group = new THREE.Group();
+  const furnisher = createFurnisher(group);
+  const plan = PLANS[layoutId](furnisher);
+  furnisher.build();
+  addShell(group, plan);
+  const wave = plan.flag ? addFlag(group, ...plan.flag) : null;
+  const grid = new FloorGrid(furnisher.solids, plan.isRestricted);
+
+  const sign = createFloorSign();
+  const plate = new THREE.Mesh(new THREE.PlaneGeometry(plan.sign.size, plan.sign.size), new THREE.MeshBasicMaterial({ map: sign.texture, transparent: true }));
+  plate.position.set(...plan.sign.position);
+  const overlay = createOverlay(grid);
+  group.add(plate, overlay.group);
+
+  const robots = plan.robots.map(({ type, home, name }) => {
+    const robot = mkRobot(type);
+    group.add(robot.group);
+    return { ...robot, type, home, spec: { ...ROBOT_SPECS[type], ...(name ? { name } : {}) }, cell: null, phase: Math.random() * 6 };
+  });
+  // With a path a person walks along it, without one they wander from cell to cell
+  const people = plan.people.map(({ shirt, path }, i) => {
+    const person = mkPersonIndoor(shirt);
+    group.add(person.group);
+    return { ...person, path, idx: 0, active: true, cell: null, next: null, heading: null, wait: 0, x: 0, z: 0, speed: path ? 1.45 : 1.2 + (i % 3) * 0.2, phase: i };
+  });
+  const stains = plan.dirt === false ? [] : Array.from({ length: DIRT_MAX }, mkStain);
+  const puddles = [mkPuddle(), mkPuddle()];
+  const wetSign = mkWetSign();
+  group.add(...stains, ...puddles, wetSign);
+
+  // People mostly keep walking straight on and never step into a robot
+  function chooseNext(person) {
+    const options = grid.neighbors(person.cell, { occupied: new Set(robots.map((r) => keyOf(r.cell))) });
+    const ahead = options.find(([action]) => action === person.heading);
+    const back = { Up: "Down", Down: "Up", Left: "Right", Right: "Left" }[person.heading];
+    const turns = options.filter(([action]) => action !== back);
+    const pool = turns.length ? turns : options;
+    const choice = ahead && Math.random() < 0.72 ? ahead : pool[Math.floor(Math.random() * pool.length)];
+    if (!choice) { person.wait = 1; return; }
+    [person.heading, person.next] = choice;
+    if (Math.random() < 0.08) person.wait = 1 + Math.random() * 2;
+  }
+
+  // Position the person is walking to, or null while standing still
+  function targetOf(person) {
+    if (person.path) return person.path[(person.idx + 1) % person.path.length];
+    if (!person.next) chooseNext(person);
+    return person.next && cellToPos(person.next);
+  }
+
+  function arrive(person) {
+    if (person.path) person.idx = (person.idx + 1) % person.path.length;
+    else { person.cell = person.next; person.next = null; }
+  }
+
   return {
-    floors,
-    has: (layoutId) => layoutId in floors,
-    // Interior of a floor number, or undefined while its layout has not been drawn yet
-    get(id) {
-      return floors[FLOOR_MAP[id].layout.id];
+    id: null, // floor number currently shown
+    group, grid, robots,
+    labels: plan.labels,
+    dirt: [],
+    stats: null,
+
+    // Puts the layout in the situation of one floor
+    setFloor(id) {
+      const rand = seededRandom(id), meta = FLOOR_MAP[id];
+      const alone = FLOORS.filter((f) => f.layout === meta.layout).length === 1;
+      this.id = id;
+      sign.set(floorCode(id), meta.accent);
+
+      const taken = new Set();
+      for (const robot of robots) {
+        const free = grid.cells.filter((cell) => grid.passable(cell, { access: robot.spec.access, occupied: taken }));
+        robot.cell = nearestCell(free, ...robot.home);
+        taken.add(keyOf(robot.cell));
+        const [x, z] = cellToPos(robot.cell);
+        robot.group.position.set(x, 0, z);
+        robot.group.rotation.y = 0;
+      }
+
+      grid.costs.clear();
+      for (const { rows, cols, cost } of plan.zones) {
+        if (!cost) continue;
+        for (const cell of grid.cells) if (cell[0] >= rows[0] && cell[0] <= rows[1] && cell[1] >= cols[0] && cell[1] <= cols[1]) grid.setCost(cell, cost);
+      }
+
+      // Free cells in random order; dirt, water and people are dealt from it. The lift doors stay clear.
+      const access = !!plan.staffOnly;
+      const first = robots.find((robot) => robot.spec.access === access);
+      const open = grid.reachable(first.cell, { access })
+        .filter((cell) => !taken.has(keyOf(cell)) && !(cell[1] === 1 && cell[0] >= 3 && cell[0] <= 6))
+        .map((cell) => [rand(), cell]).sort((a, b) => a[0] - b[0]).map(([, cell]) => cell);
+
+      const wet = [open.shift()];
+      const beside = open.find((cell) => grid.neighbors(wet[0], { access: true }).some(([, next]) => sameCell(next, cell)));
+      if (beside) { wet.push(beside); open.splice(open.indexOf(beside), 1); }
+      puddles.forEach((puddle, i) => {
+        puddle.visible = !!wet[i];
+        if (!wet[i]) return;
+        grid.setCost(wet[i], WET_COST);
+        const [x, z] = cellToPos(wet[i]);
+        puddle.position.set(x, puddle.position.y, z);
+        puddle.rotation.y = rand() * Math.PI * 2;
+      });
+      const [wx, wz] = cellToPos(wet[0]);
+      wetSign.position.set(wx + 0.55, 0, wz + 0.4);
+
+      this.dirt = open.splice(0, stains.length ? DIRT_MAX - Math.floor(rand() * 4) : 0);
+      stains.forEach((stain, i) => {
+        stain.visible = i < this.dirt.length;
+        if (!stain.visible) return;
+        const [x, z] = cellToPos(this.dirt[i]);
+        stain.position.set(x, stain.position.y, z);
+        stain.rotation.y = rand() * Math.PI * 2;
+      });
+
+      const always = Math.floor(rand() * people.length);
+      people.forEach((person, i) => {
+        person.active = alone || i === always || rand() < 0.6;
+        person.group.visible = person.active;
+        if (!alone) person.shirt.color.setHex(SHIRTS[Math.floor(rand() * SHIRTS.length)]);
+        person.idx = 0;
+        person.next = person.heading = null;
+        if (!person.path) person.cell = open[i % open.length];
+        [person.x, person.z] = person.path ? person.path[0] : cellToPos(person.cell);
+        person.group.position.set(person.x, 0, person.z);
+      });
+
+      overlay.refresh();
+      this.stats = {
+        rooms: plan.labels.map((l) => ({ name: l.text, restricted: l.restricted })),
+        staffOnly: access,
+        robotCount: robots.length,
+        peopleCount: people.filter((person) => person.active).length,
+        dirtCount: this.dirt.length,
+        passableCells: grid.cells.length - grid.blocked.size,
+        totalCells: grid.cells.length,
+      };
     },
-    setActive(id) {
-      const active = this.get(id);
-      active.setFloor(id);
-      for (const obj of Object.values(floors)) obj.group.visible = obj === active;
+
+    // Hides the stains on the cells a cleaning robot has already driven over
+    setCleaned(keys) {
+      this.dirt.forEach((cell, i) => { stains[i].visible = !keys.has(keyOf(cell)); });
     },
-    hideAll() {
-      for (const obj of Object.values(floors)) obj.group.visible = false;
+
+    setGridVisible(v) {
+      overlay.group.visible = v;
+    },
+
+    update(dt, time) {
+      // Lidar rings pulse; the simulation moves the robots themselves
+      for (const robot of robots) {
+        robot.phase += dt * 3.0;
+        const pulse = 0.92 + 0.28 * Math.sin(robot.phase);
+        robot.lidarRing.scale.setScalar(pulse);
+        robot.lidarRing.material.opacity = 0.85 - (pulse - 0.92) * 1.4;
+      }
+      for (const p of people) {
+        if (!p.active) continue;
+        if (p.wait > 0) { p.wait -= dt; p.lLeg.rotation.x = p.rLeg.rotation.x = 0; continue; }
+        const target = targetOf(p);
+        if (!target) continue;
+        const dx = target[0] - p.x, dz = target[1] - p.z, d = Math.hypot(dx, dz), step = p.speed * dt;
+        if (d <= step) { [p.x, p.z] = target; arrive(p); }
+        else { p.x += (dx / d) * step; p.z += (dz / d) * step; p.group.rotation.y = Math.atan2(dx, dz); }
+        p.group.position.set(p.x, 0, p.z);
+        p.phase += dt * 6.5;
+        p.lLeg.rotation.x = Math.sin(p.phase) * 0.36;
+        p.rLeg.rotation.x = -p.lLeg.rotation.x;
+      }
+      for (const { mat, offset } of furnisher.leds) {
+        const on = Math.sin(time * 5.0 + offset) > 0;
+        mat.emissive.setHex(on ? 0x22c55e : 0x38bdf8);
+        mat.emissiveIntensity = on ? 1.6 : 0.7;
+      }
+      for (const part of furnisher.spinning) part.rotation.y += dt * 6.2; // helicopter rotor
+      wave?.(time);
+    },
+  };
+}
+
+// Layouts are built the first time one of their floors is opened, then reused
+export function createInteriorManager() {
+  const root = new THREE.Group();
+  const built = {};
+  return {
+    root,
+    active: null,
+    open(floorId) {
+      const { id } = FLOOR_MAP[floorId].layout;
+      if (!built[id]) root.add((built[id] = buildLayout(id)).group);
+      this.close();
+      this.active = built[id];
+      this.active.setFloor(floorId);
+      this.active.group.visible = true;
+      return this.active;
+    },
+    close() {
+      if (this.active) this.active.group.visible = false;
+      this.active = null;
     },
   };
 }

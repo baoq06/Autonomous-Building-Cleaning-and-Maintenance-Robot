@@ -1,13 +1,17 @@
-// Furniture plans built from web/models, one per layout id of config.js (see PLANS at the end).
+// Furniture plans, one per layout id of config.js (see PLANS at the end). The four here are built from
+// web/models, the other nine come from layouts-grid.js.
 // Everything is lined up with the 14 x 10 cell grid (grid.js) so that aisles are exactly one cell wide.
 //
-// A plan gets a furnisher and returns { labels, robots, people, isRestricted, sign }:
+// A plan gets a furnisher and returns { floor, zones, labels, robots, people, isRestricted, sign }:
+//   floor: kind of floor texture (textures.js);
+//   zones: rows [from, to] x cols [from, to] where a cell costs more than 1 to drive into (carpet 2, crowd 3);
 //   robots: home is the cell a robot waits on; people: routes that stay clear of the furniture;
 //   sign: where the floor number goes.
 // Which model is used on which floor is worked out from these plans (usage.js), so there is no list to maintain.
 
 import * as THREE from "three";
 import { CELL_D, CELL_W, GRID_H, GRID_W, RX, RZ } from "./grid.js";
+import { gridPlans } from "./layouts-grid.js";
 
 // Centre of row r / column c; .5 is the line between two cells
 const X = (c) => (c - (GRID_W - 1) / 2) * CELL_W;
@@ -106,6 +110,12 @@ function buildLobby(f) {
 
   return {
     sign,
+    floor: "marble",
+    zones: [
+      { rows: [7, 8], cols: [3, 5], cost: 2 },  // west lounge
+      { rows: [7, 8], cols: [9, 12], cost: 2 }, // east lounge
+      { rows: [8, 9], cols: [6, 7], cost: 3 },  // people coming in
+    ],
     labels: [
       { text: "Lễ tân & An ninh", pos: [0, 2.0, -3.4] },
       { text: "Trạm sạc Robot", pos: [-9.5, 2.0, -5.6] },
@@ -130,7 +140,7 @@ function buildLobby(f) {
   };
 }
 
-// ------------------------------------------------------------------ T7-T26: open office
+// ------------------------------------------------------------------ T10-T26: open office
 const DESK_W = 1.42;
 
 // Six desks back to back. Fills 2 x 2 cells and leaves the cells around it free.
@@ -200,6 +210,12 @@ function buildOpenOffice(f) {
 
   return {
     sign,
+    floor: "office_tile",
+    zones: [
+      { rows: [0, 2], cols: [9, 10], cost: 2 }, // meeting room
+      { rows: [7, 8], cols: [1, 1], cost: 2 },  // lounge
+      { rows: [7, 8], cols: [9, 12], cost: 3 }, // pantry
+    ],
     labels: [
       { text: "Trạm sạc Robot", pos: [-8.6, 2.0, -6.4] },
       { text: "Sảnh thang máy", pos: [-10.2, 2.2, 0.6] },
@@ -289,6 +305,13 @@ function buildSkydeck(f) {
 
   return {
     sign,
+    floor: "carpet",
+    zones: [
+      { rows: [2, 2], cols: [3, 4], cost: 2 },  // photo spot
+      { rows: [7, 7], cols: [4, 6], cost: 2 },  // sofas
+      { rows: [0, 0], cols: [3, 10], cost: 3 }, // visitors at the north window
+      { rows: [7, 8], cols: [8, 11], cost: 3 }, // Sky Cafe
+    ],
     labels: [
       { text: "Sa bàn thành phố", pos: [0, 2.2, -1.5] },
       { text: "Đài quan sát phía Bắc", pos: [0, 2.5, -8.0] },
@@ -388,6 +411,13 @@ function buildHelipad(f) {
 
   return {
     sign,
+    floor: "oak",
+    zones: [
+      { rows: [1, 3], cols: [3, 6], cost: 2 }, // bar
+      { rows: [7, 8], cols: [3, 5], cost: 2 }, // west VIP
+      { rows: [7, 8], cols: [8, 9], cost: 2 }, // east VIP
+      { rows: [2, 3], cols: [7, 8], cost: 3 }, // dance floor
+    ],
     labels: [
       { text: "Sky Bar", pos: [barX, 2.9, -3.6] },
       { text: "Sàn nhạc", pos: [X(7.5), 2.2, -3.4] },
@@ -415,4 +445,7 @@ function buildHelipad(f) {
   };
 }
 
-export const PLANS = { lobby: buildLobby, office_open: buildOpenOffice, skydeck: buildSkydeck, helipad: buildHelipad };
+export const PLANS = {
+  lobby: buildLobby, office_open: buildOpenOffice, skydeck: buildSkydeck, helipad: buildHelipad,
+  ...gridPlans(buildCore),
+};

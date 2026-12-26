@@ -2,11 +2,12 @@
 // with forty desks costs a handful of draw calls. Units are metres, a model's front faces +Z.
 
 import * as THREE from "three";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { Batch } from "../../js/batch.js";
 import { FURNITURE } from "../../models/js/furniture3d.js";
 import { OFFICE } from "../../models/js/office3d.js";
 import { PARTS, SKY } from "../../models/js/sky3d.js";
-import { RX, RZ } from "./grid.js";
+import { collectSolids, RX, RZ } from "./grid.js";
 import { createInteriorFloorTextures } from "./textures.js";
 
 const MODELS = { ...FURNITURE, ...OFFICE, ...SKY, ...PARTS };
@@ -63,6 +64,29 @@ function rugGeometry(x, z, width, depth) {
   return geometry;
 }
 
+// Hundreds of small meshes -> one mesh per material, added to the group
+function mergeInto(group, objects) {
+  const batches = new Map();
+  for (const object of objects) object.traverse((o) => {
+    if (!o.isMesh) return;
+    const geometry = (o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone()).applyMatrix4(o.matrixWorld);
+    for (const name of Object.keys(geometry.attributes)) if (!["position", "normal", "uv"].includes(name)) geometry.deleteAttribute(name);
+    if (!geometry.attributes.uv) geometry.setAttribute("uv", new THREE.Float32BufferAttribute(new Float32Array(geometry.attributes.position.count * 2), 2));
+    geometry.clearGroups();
+    const key = `${o.material.uuid}|${o.castShadow}|${o.receiveShadow}`;
+    if (!batches.has(key)) batches.set(key, { like: o, geometries: [] });
+    batches.get(key).geometries.push(geometry);
+    o.geometry.dispose();
+  });
+  for (const { like, geometries } of batches.values()) {
+    const mesh = new THREE.Mesh(mergeGeometries(geometries), like.material);
+    mesh.castShadow = like.castShadow;
+    mesh.receiveShadow = like.receiveShadow;
+    group.add(mesh);
+    for (const g of geometries) g.dispose();
+  }
+}
+
 const solidBox = (x0, x1, z0, z1, y1 = 1) => new THREE.Box3(new THREE.Vector3(x0, 0, z0), new THREE.Vector3(x1, y1, z1));
 
 export function createFurnisher(group) {
@@ -70,10 +94,13 @@ export function createFurnisher(group) {
   const built = new Batch(); // walls and other one-off boxes
   const solids = [];
   const spinning = []; // objects the floor keeps turning
+  const drawn = []; // pieces of furniture.js
+  const leds = []; // blinking lights: { mat, offset }
 
   const furnisher = {
     solids,
     spinning,
+    leds,
 
     // Pattern of the floor textures (textures.js) for use in a rug material
     texture: (kind) => createInteriorFloorTextures(kind).map,
@@ -96,6 +123,14 @@ export function createFurnisher(group) {
         const [x0, x1, z0, z1] = footprint;
         solids.push(solidBox(x0, x1, z0, z1).applyMatrix4(matrix));
       }
+    },
+
+    // A piece of furniture.js. `make` draws it, so that usage.js can go through a plan without drawing.
+    add(make, x, z, degrees = 0) {
+      const object = make();
+      object.position.set(x, 0, z);
+      object.rotation.y = THREE.MathUtils.degToRad(degrees);
+      drawn.push(object);
     },
 
     box(material, [x0, x1], [y0, y1], [z0, z1], { solid = true } = {}) {
@@ -148,6 +183,8 @@ export function createFurnisher(group) {
           group.add(mesh);
         }
       }
+      solids.push(...collectSolids(drawn));
+      mergeInto(group, drawn);
     },
   };
   return furnisher;

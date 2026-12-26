@@ -197,7 +197,7 @@ exteriorGroup.add(bitexco.group, city.group);
 scene.add(exteriorGroup);
 
 const interiors = createInteriorManager();
-for (const fObj of Object.values(interiors.floors)) scene.add(fObj.group);
+scene.add(interiors.root);
 const simulation = createSimulation({ canvas, camera });
 
 // ---- State ----
@@ -306,39 +306,50 @@ const highlightOf = (layout) => {
   const bands = layout.ranges.filter(([from]) => from > 0).map(([from, to]) => [from - 1, to]);
   return bands.length ? { key: layout.id, accent: layout.accent, bands } : null;
 };
-// Layouts with an interior, from the ground up: these get the number keys
-const openLayouts = LAYOUTS.filter((layout) => interiors.has(layout.id)).reverse();
 const lastFloor = new Map(); // layout id -> floor shown last
 
 function enterLayout(layout) {
-  enterFloor(lastFloor.get(layout.id) ?? floorsOf(layout)[0].id);
+  const floors = floorsOf(layout);
+  enterFloor(lastFloor.get(layout.id) ?? (floors.find((fl) => fl.id > 0) ?? floors.at(-1)).id); // B1 for the basements
 }
 
-// Next floor up (1) or down (-1) that has an interior
+// Next floor up (1) or down (-1)
 function stepFloor(direction) {
   if (state.viewMode !== "interior") return;
-  const open = FLOORS.filter((fl) => interiors.has(fl.layout.id));
-  const next = open[open.findIndex((fl) => fl.id === state.currentFloor) + direction];
+  const next = FLOORS[FLOORS.findIndex((fl) => fl.id === state.currentFloor) + direction];
   if (next) enterFloor(next.id);
 }
 
+// Typing 2 then 7 goes to floor 27; a single digit goes after a short pause
+let typed = "", typedTimer = 0;
+function typeFloor(digit) {
+  clearTimeout(typedTimer);
+  typed += digit;
+  viewSubtitle.textContent = `Đến tầng ${typed}…`;
+  typedTimer = setTimeout(() => {
+    const id = Number(typed);
+    typed = "";
+    if (FLOOR_MAP[id]) enterFloor(id);
+    else updateHUD();
+  }, typed.length > 1 ? 0 : 700);
+}
+
 for (const layout of LAYOUTS) {
-  const floors = floorsOf(layout), open = interiors.has(layout.id);
+  const floors = floorsOf(layout);
   const row = document.createElement("div");
   row.className = "layout-row";
   row.dataset.layout = layout.id;
   row.style.setProperty("--floor-accent", layout.accent);
-  const key = openLayouts.indexOf(layout) + 1;
   row.innerHTML = `
-    <button class="floor-btn" ${open ? `title="Phím ${key}"` : "disabled"}>
+    <button class="floor-btn" title="${layout.name}">
       <span class="floor-num">${layoutCode(layout)}</span>
       <span class="floor-meta">
         <span class="floor-name">${layout.name}</span>
-        <span class="floor-desc">${floors.length} tầng${open ? "" : ", chưa dựng"}</span>
+        <span class="floor-desc">${floors.length} tầng</span>
       </span>
     </button>
     <div class="floor-chips" role="group" aria-label="Chọn tầng">
-      ${open && floors.length > 1 ? floors.map((fl) => `<button data-floor="${fl.id}">${fl.id}</button>`).join("") : ""}
+      ${floors.length > 1 ? floors.map((fl) => `<button data-floor="${fl.id}">${fl.id > 0 ? fl.id : fl.code}</button>`).join("") : ""}
     </div>
   `;
   row.querySelector(".floor-btn").addEventListener("click", () => enterLayout(layout));
@@ -359,7 +370,6 @@ function updateHUD() {
   document.querySelectorAll(".layout-row").forEach((row) => {
     row.classList.toggle("active", !isExt && row.dataset.layout === FLOOR_MAP[state.currentFloor].layout.id);
     row.classList.remove("hovered");
-    if (row.classList.contains("active")) row.scrollIntoView({ block: "nearest" });
   });
   document.querySelectorAll(".floor-chips [data-floor]").forEach((b) => {
     b.setAttribute("aria-pressed", !isExt && Number(b.dataset.floor) === state.currentFloor);
@@ -385,7 +395,7 @@ function updateHUD() {
     refreshExteriorInfo();
   } else {
     const fMeta = FLOOR_MAP[state.currentFloor];
-    const fObj = interiors.get(state.currentFloor);
+    const fObj = interiors.active;
     viewSubtitle.textContent = `${fMeta.code} — ${fMeta.name}`;
     viewDot.style.background = fMeta.accent;
     viewDot.style.boxShadow = `0 0 8px ${fMeta.accent}`;
@@ -397,12 +407,15 @@ function updateHUD() {
         ${s.rooms.map((r) => `<div class="room-item ${r.restricted ? "restricted" : ""}">${r.name}</div>`).join("")}
       </div>
       <div class="info-divider"></div>
-      <div class="info-row"><span class="info-lbl">Robot hoạt động</span><span class="info-val">${s.robotCount} robot</span></div>
+      <div class="info-row"><span class="info-lbl">Robot</span><span class="info-val">${s.robotCount} robot</span></div>
       <div class="info-row"><span class="info-lbl">Nhân sự / khách</span><span class="info-val">${s.peopleCount} người</span></div>
-      <div class="info-row"><span class="info-lbl">Ô trống lưới AI</span><span class="info-val">${s.walkableCells}/${s.totalCells} ô</span></div>
-      <div class="info-tip">Bật <b>Lưới AI (G)</b> để xem ô trống, ô có đồ vật (xám) và khu hạn chế (đỏ).</div>
+      <div class="info-row"><span class="info-lbl">Vết bẩn cần dọn</span><span class="info-val">${s.dirtCount}</span></div>
+      <div class="info-row"><span class="info-lbl">Ô đi được</span><span class="info-val">${s.passableCells}/${s.totalCells} ô</span></div>
+      <div class="info-tip">${s.staffOnly ? "Cả tầng là khu hạn chế, chỉ robot bảo trì được vào. " : ""}Bật <b>Lưới AI (G)</b>: xám là đồ vật, đỏ là khu hạn chế, vàng là ô đi tốn hơn (số là chi phí).</div>
     `;
     rebuildRoomLabelDOM(fObj);
+    // Last, because the info card has just changed the height left for the list
+    document.querySelector(".layout-row.active").scrollIntoView({ block: "nearest" });
   }
 }
 
@@ -411,7 +424,7 @@ function refreshExteriorInfo() {
   const st = city.getTrafficState();
   const tlText = st.south === "green" ? "Đèn Xanh" : st.south === "yellow" ? "Đèn Vàng" : "Đèn Đỏ";
   infoContent.innerHTML = `
-    <div class="info-row"><span class="info-lbl">Quy mô tháp</span><span class="info-val">68 tầng • Búp sen</span></div>
+    <div class="info-row"><span class="info-lbl">Quy mô tháp</span><span class="info-val">68 tầng nổi, 3 tầng hầm</span></div>
     <div class="info-row"><span class="info-lbl">Sân đỗ trực thăng</span><span class="info-val">Tầng 52 (Helipad)</span></div>
     <div class="info-row"><span class="info-lbl">Phương tiện</span><span class="info-val">${city.vehicleCount} xe lưu thông</span></div>
     <div class="info-row"><span class="info-lbl">Người đi bộ</span><span class="info-val">${city.pedestrianCount} người</span></div>
@@ -438,7 +451,7 @@ function enterExterior(instant = false) {
   bitexco.setHighlight(null);
   exteriorGroup.visible = true;
   simulation.leaveFloor();
-  interiors.hideAll();
+  interiors.close();
   controls.minDistance = 14;
   controls.maxDistance = 195;
   moveCameraTo("3D", instant);
@@ -448,7 +461,8 @@ function enterExterior(instant = false) {
 
 function enterFloor(floorId) {
   const layout = FLOOR_MAP[floorId]?.layout;
-  if (!layout || !interiors.has(layout.id)) return;
+  if (!layout) return;
+  if (state.viewMode === "interior" && state.currentFloor === floorId) return updateHUD();
   // Moving between floors of one layout keeps the camera where it is
   const sameLayout = state.viewMode === "interior" && FLOOR_MAP[state.currentFloor].layout === layout;
   simulation.leaveFloor();
@@ -457,11 +471,11 @@ function enterFloor(floorId) {
   lastFloor.set(layout.id, floorId);
   bitexco.setHighlight(null);
   exteriorGroup.visible = false;
-  interiors.setActive(floorId);
-  interiors.get(floorId).setGridVisible(state.showGrid);
-  simulation.enterFloor(interiors.get(floorId));
+  const floor = interiors.open(floorId);
+  floor.setGridVisible(state.showGrid);
+  simulation.enterFloor(floor);
   controls.minDistance = 10;
-  controls.maxDistance = 90;
+  controls.maxDistance = 140; // the helipad needs it on a narrow window
   document.body.dataset.view = state.viewMode;
   if (!sameLayout) {
     moveCameraTo("3D", false);
@@ -504,18 +518,19 @@ btnLabels.addEventListener("click", () => {
 btnGrid.addEventListener("click", () => {
   if (state.viewMode !== "interior") return;
   state.showGrid = !state.showGrid;
-  interiors.get(state.currentFloor).setGridVisible(state.showGrid);
+  interiors.active.setGridVisible(state.showGrid);
   updateHUD();
 });
 
 window.addEventListener("keydown", (e) => {
   if (e.target.closest?.("select, input:not([type=range])") || e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.code === "Space" && e.target.closest?.("button")) return;
-  if (e.key === "0" || e.key === "Escape") enterExterior();
-  else if (openLayouts[e.key - 1]) enterLayout(openLayouts[e.key - 1]);
-  else if (e.key === "PageUp" || e.key === "PageDown") {
+  const onSlider = e.target.closest?.("input"); // there the arrow keys move the slider
+  if (e.key === "Escape" || (e.key === "0" && !typed)) enterExterior();
+  else if (/^[0-9]$/.test(e.key)) typeFloor(e.key);
+  else if (e.key === "PageUp" || e.key === "PageDown" || (!onSlider && (e.key === "ArrowUp" || e.key === "ArrowDown"))) {
     e.preventDefault();
-    stepFloor(e.key === "PageUp" ? 1 : -1);
+    stepFloor(e.key.endsWith("Up") ? 1 : -1);
   } else if (e.key.toLowerCase() === "r") {
     moveCameraTo("3D", false);
     document.querySelectorAll(".ctrl-btn[data-preset]").forEach((x) => x.classList.toggle("active", x.dataset.preset === "3D"));
@@ -537,13 +552,12 @@ canvas.addEventListener("pointermove", (e) => {
   if (hits.length > 0) {
     const fl = FLOOR_MAP[hits[0].object.userData.floorId];
     if (fl) {
-      const open = interiors.has(fl.layout.id);
       bitexco.setHighlight(highlightOf(fl.layout));
-      canvas.style.cursor = open ? "pointer" : "grab";
+      canvas.style.cursor = "pointer";
       tooltip.style.setProperty("--tip-accent", fl.accent);
       document.getElementById("tooltip-floor").textContent = fl.code;
       document.getElementById("tooltip-title").textContent = fl.name;
-      document.getElementById("tooltip-sub").textContent = open ? "Nhấn để xem nội thất bên trong" : "Tầng này chưa dựng nội thất";
+      document.getElementById("tooltip-sub").textContent = "Nhấn để xem nội thất bên trong";
       tooltip.style.left = `${e.clientX}px`;
       tooltip.style.top = `${e.clientY}px`;
       tooltip.classList.remove("hidden");
@@ -605,7 +619,7 @@ function animate(now) {
       infoTick += dt;
       if (infoTick > 0.5) { infoTick = 0; refreshExteriorInfo(); }
     } else {
-      interiors.get(state.currentFloor).update(dt, simTime);
+      interiors.active.update(dt, simTime);
     }
   }
 

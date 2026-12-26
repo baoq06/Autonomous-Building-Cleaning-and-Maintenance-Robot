@@ -14,7 +14,7 @@ const table = (head, rows) => [head, head.map(() => '---'), ...rows].map((r) => 
 const unused = list.filter((m) => !usage.some((u) => u.counts[kindOf(m)]));
 writeFileSync(new URL('DANH-SACH-MODEL.md', root), `# Danh sách model và tầng sử dụng
 
-File này do \`node web/models/thong-ke.mjs\` ghi ra từ \`danh-sach.json\` và \`web/bitexco/js/layouts.js\`, đừng sửa tay. Trang xem model (\`xem_model.bat\`) luôn hiện số liệu mới nhất.
+File này do \`node web/models/thong-ke.mjs\` ghi ra từ \`danh-sach.json\`, \`web/bitexco/js/layouts.js\` và \`web/bitexco/js/layouts-grid.js\`, đừng sửa tay. Trang xem model (\`xem_model.bat\`) luôn hiện số liệu mới nhất.
 
 Số trong cột tầng là số cái trên **mỗi tầng**, ô trống là không dùng. Muốn thêm, bớt hoặc dời thì sửa dòng \`f.place("tên trong mã", ...)\` trong \`layouts.js\`.
 
@@ -28,6 +28,6 @@ ${usage.map((u) => { const used = list.filter((m) => u.counts[kindOf(m)]); retur
 
 **Chưa dùng ở tầng nào** (${unused.length} loại): ${unused.map((m) => `${m.id} ${m.name}`).join(', ')}.
 
-Văn phòng chia phòng (T27–T48) đang dùng hình vẽ riêng trong \`web/bitexco/js/interiors.js\`, không lấy từ bộ model này. Robot chạy trong Bitexco cũng vậy.
+Bốn layout trong \`layouts.js\` (T1, T10–T26, T49, T52) dựng bằng bộ model này. Chín layout trong \`layouts-grid.js\` chủ yếu dùng hình vẽ riêng trong \`web/bitexco/js/furniture.js\`, nên cột của các tầng đó gần như trống. Robot chạy trong Bitexco cũng vẽ riêng.
 `);
 console.log(`Đã ghi DANH-SACH-MODEL.md: ${list.length} model, ${unused.length} chưa dùng.`);

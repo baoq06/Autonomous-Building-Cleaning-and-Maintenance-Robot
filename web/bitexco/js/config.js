@@ -4,19 +4,19 @@ export const TOWER_HEIGHT = 68;
 export const HELIPAD_Y = 50.8;
 
 // A layout is one interior design shared by several floors. Floors with the same layout have the
-// same furniture but their own people and floor number (see setFloor in interiors.js).
+// same furniture but their own floor number, dirt, wet floor and people (see setFloor in interiors.js).
 // ranges: [from, to] floor numbers, basements are negative (B1 = -1). Listed from the top down.
 export const LAYOUTS = [
   { id: "mechanical", name: "Tầng kỹ thuật & mái", accent: "#94a3b8", ranges: [[66, 68]] },
   { id: "office_exec", name: "Văn phòng cao cấp", accent: "#e0a458", ranges: [[53, 65]] },
   { id: "helipad", name: "Sân trực thăng & Sky Bar", accent: "#eab308", ranges: [[52, 52]] },
+  { id: "dining_vip", name: "Nhà hàng VIP", accent: "#e0525f", ranges: [[50, 51]] },
   { id: "skydeck", name: "Đài quan sát Skydeck", accent: "#38bdf8", ranges: [[49, 49]] },
   { id: "office_rooms", name: "Văn phòng chia phòng", accent: "#a78bfa", ranges: [[27, 48]] },
-  { id: "office_open", name: "Văn phòng mở", accent: "#60a5fa", ranges: [[7, 26]] },
-  {
-    id: "dining", name: "Khu ăn uống", accent: "#fb7185", ranges: [[5, 6], [50, 51]],
-    floorNames: { 50: "Café & ăn nhẹ", 51: "Nhà hàng" },
-  },
+  { id: "office_open", name: "Văn phòng mở", accent: "#60a5fa", ranges: [[10, 26]] },
+  { id: "library", name: "Thư viện", accent: "#a3e635", ranges: [[9, 9]] },
+  { id: "classroom", name: "Lớp học", accent: "#34d399", ranges: [[7, 8]] },
+  { id: "dining", name: "Khu ăn uống", accent: "#fb7185", ranges: [[5, 6]] },
   { id: "mall", name: "Trung tâm thương mại", accent: "#f472b6", ranges: [[2, 4]] },
   { id: "lobby", name: "Sảnh & lễ tân", accent: "#f59e0b", ranges: [[1, 1]] },
   { id: "parking", name: "Hầm xe & trạm sạc", accent: "#2dd4bf", ranges: [[-3, -1]] },
@@ -24,7 +24,7 @@ export const LAYOUTS = [
 
 export const floorCode = (n) => (n < 0 ? `B${-n}` : `T${n}`);
 
-// "T7–T26", "T5–T6, T50–T51"
+// "T10–T26", or "T5–T6, T50–T51" for a layout with two ranges
 export const layoutCode = ({ ranges }) => ranges
   .map(([a, b]) => (a === b ? floorCode(a) : (a < 0 ? [b, a] : [a, b]).map(floorCode).join("–"))).join(", ");
 
@@ -36,7 +36,7 @@ export const FLOORS = LAYOUTS.flatMap((layout) => layout.ranges.flatMap(([from, 
       id,
       code: floorCode(id),
       layout,
-      name: layout.floorNames?.[id] ?? layout.name,
+      name: layout.name,
       accent: layout.accent,
       band: id > 0 ? [id - 1, id] : null,
     };
