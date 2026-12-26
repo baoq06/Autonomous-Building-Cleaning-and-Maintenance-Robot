@@ -1,8 +1,11 @@
 # Bộ model 3D
 
-Robot và nội thất dùng cho tòa nhà. Bốn layout của Bitexco lấy đồ từ đây: sảnh (T1), văn phòng mở (T7–T26), Skydeck (T49) và Sky Bar (T52), xem `web/bitexco/js/layouts.js`.
+Mọi model đang đứng trong 68 tầng nổi và 3 tầng hầm của Bitexco: nội thất, xe, máy móc, robot và người. Có hai loại:
 
-Mỗi model có một ID cố định (`M001`, `M002`...). ID, nguồn và tầng đang dùng của từng model: [DANH-SACH-MODEL.md](DANH-SACH-MODEL.md), hoặc bấm vào tên model trong trang xem.
+- **File `.glb`** trong `glb/`, dùng nhiều ở sảnh (T1), văn phòng mở (T10–T26), Skydeck (T49) và Sky Bar (T52), xem `web/bitexco/js/layouts.js`.
+- **Đồ vẽ bằng mã** trong `web/bitexco/js/furniture.js`, dùng ở các tầng còn lại, xem `web/bitexco/js/layouts-grid.js`. Trang xem vẽ chúng đúng màu và cỡ như ở từng tầng.
+
+Mỗi model có một ID cố định (`M001`, `M002`...). ID, nguồn, tầng đang dùng và số lượng của từng model: [DANH-SACH-MODEL.md](DANH-SACH-MODEL.md), hoặc bấm vào tên model trong trang xem. Ô *Đang dùng ở tầng* lọc ra các model của một nhóm tầng.
 
 ## Xem
 
@@ -23,6 +26,8 @@ Mở thẳng `index.html` bằng cách bấm đúp sẽ không chạy, vì trìn
 5. Commit cả file `.glb` lẫn `danh-sach.json`, rồi push hoặc mở pull request.
 
 Bỏ một model thì xóa file `.glb` rồi chạy lại `xem_model.bat`.
+
+Đồ mới vẽ thêm trong `furniture.js` tự hiện trong trang xem khi có tầng dùng tới. Muốn nó có ID và tên thì thêm một dòng vào `danh-sach.json`, `draw` là tên hàm: `{ "id": "M108", "draw": "mkTenHam", "name": "...", "source": "Vẽ bằng mã" }`.
 
 ### Quy ước để sau này lắp vừa tòa nhà
 

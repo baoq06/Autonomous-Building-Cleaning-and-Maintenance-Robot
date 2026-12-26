@@ -1,10 +1,13 @@
 // Furniture drawn here instead of taken from web/models: used by the layouts in layouts-grid.js, plus the
 // robots and people of every floor. Every piece stands on y = 0, is centred on its own origin and faces +Z.
 // A piece narrower than 2.7 (x) and shallower than 2.2 (z) blocks exactly one grid cell.
+// Every piece also has an entry in web/models/danh-sach.json ("draw" is the name of its function), which
+// gives it an ID in the model viewer.
 
 import * as THREE from "three";
 import { ROBOT_SPECS } from "./config.js";
 import { CELL_D, CELL_W } from "./grid.js";
+import { createVietnamFlagTexture } from "./textures.js";
 
 // Same look = same material, so a floor can be merged into a few draw calls
 const materials = new Map();
@@ -175,8 +178,9 @@ export function mkBookStack(w = 1.8) {
   return groupOf(front, back);
 }
 
-export function mkServerRack(ledMats, variant = 0) {
-  const g = new THREE.Group();
+// The lights are added to ledMats and blink there; every rack gets its own rhythm
+export function mkServerRack(ledMats) {
+  const g = new THREE.Group(), variant = ledMats.length / 6;
   const cab = new THREE.Mesh(new THREE.BoxGeometry(1.1, 2.55, 1.05), makeMat(0x111827, 0.38, 0.72));
   cab.position.y = 1.275; cab.castShadow = true;
   g.add(cab);
@@ -514,6 +518,28 @@ export function mkWetSign() {
   front.rotation.x = -0.3;
   back.rotation.x = 0.3;
   return groupOf(front, back, box(0.24, 0.05, 0.02, makeMat(...DARK), 0, 0.36, 0.13));
+}
+
+// Vietnamese flag on a pole. wave(time) makes it move.
+export function mkFlag() {
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 4.4, 8), makeMat(0xe2e8f0, 0.25, 0.85));
+  pole.position.y = 2.2;
+  const cloth = new THREE.PlaneGeometry(2.8, 1.85, 16, 6).translate(1.4, 0, 0);
+  const rest = cloth.attributes.position.array.slice();
+  const flag = new THREE.Mesh(cloth, makeMat(0xffffff, 0.72, 0.05, { map: createVietnamFlagTexture(), side: THREE.DoubleSide }));
+  flag.position.y = 3.55;
+  return {
+    group: groupOf(pole, flag),
+    wave(time) {
+      const attr = cloth.attributes.position;
+      for (let i = 0; i < attr.count; i++) {
+        const bx = rest[i * 3];
+        attr.setZ(i, Math.sin(bx * 2.8 - time * 5.0) * (bx / 2.8) * 0.28);
+      }
+      attr.needsUpdate = true;
+      cloth.computeVertexNormals();
+    },
+  };
 }
 
 // Classroom board, wider than one cell on purpose: it hangs behind the first row

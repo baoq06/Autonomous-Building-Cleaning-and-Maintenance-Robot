@@ -125,9 +125,9 @@ export function createFurnisher(group) {
       }
     },
 
-    // A piece of furniture.js. `make` draws it, so that usage.js can go through a plan without drawing.
-    add(make, x, z, degrees = 0) {
-      const object = make();
+    // A piece of furniture.js as [function, ...arguments], so that usage.js can count the pieces without drawing.
+    add([make, ...args], x, z, degrees = 0) {
+      const object = make(...args);
       object.position.set(x, 0, z);
       object.rotation.y = THREE.MathUtils.degToRad(degrees);
       drawn.push(object);

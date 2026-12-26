@@ -15,11 +15,13 @@ LIST = HERE / "danh-sach.json"
 
 
 def update_list():
-    """Thêm file .glb mới vào danh sách và cấp ID kế tiếp, bỏ file đã xóa, giữ nguyên ID và tên đã đặt."""
+    """Thêm file .glb mới vào danh sách và cấp ID kế tiếp, bỏ file đã xóa, giữ nguyên ID và tên đã đặt.
+
+    Mục có "draw" được vẽ bằng mã trong web/bitexco/js/furniture.js nên không có file, luôn giữ lại."""
     old = json.loads(LIST.read_text(encoding="utf-8")) if LIST.exists() else []
     files = {p.name for p in (HERE / "glb").iterdir() if p.suffix.lower() == ".glb"}
-    items = [i for i in old if i["file"] in files]
-    known = {i["file"] for i in items}
+    items = [i for i in old if "draw" in i or i["file"] in files]
+    known = {i["file"] for i in items if "file" in i}
     new = [dict(file=f, name=Path(f).stem.replace("_", " ").replace("-", " ").capitalize()) for f in sorted(files - known)]
     # mục chưa có ID, hoặc trùng ID do hai người cùng thêm model, thì nhận ID mới; mục đứng trước giữ ID cũ
     used, renumbered = set(), []

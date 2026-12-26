@@ -4,8 +4,8 @@
 // map: 10 rows x 14 columns, seen from above. Row 0 is the back of the floor, row 9 is nearest the
 //      camera. " " is outside the slab, "." is free, "#" is the elevator or the stairs (same place on
 //      every floor), and any other character is the piece named in `legend`.
-// legend: a string is a model of web/models, a function draws a piece of furniture.js. The function gets
-//      the number of the piece (0, 1, 2...) and the furnisher.
+// legend: a string is a model of web/models, a function returns a piece of furniture.js as [F.mkName, ...arguments].
+//      The function gets the number of the piece (0, 1, 2...) and the furnisher.
 // build(k): what does not fit in one cell. Rows and columns may be fractions: 2.5 is the line between 2 and 3.
 // zones: painted areas; `cost` is the price of driving into one of their cells (a normal cell costs 1).
 // rooms: [name, [row, col]]; the cell is where a robot stops when sent to that room.
@@ -14,7 +14,7 @@
 import * as F from "./furniture.js";
 import { cellToPos, posToCell } from "./grid.js";
 
-const plant = () => F.mkPlant(1.0);
+const plant = () => [F.mkPlant];
 const inRect = ({ rows, cols }, [r, c]) => r >= rows[0] && r <= rows[1] && c >= cols[0] && c <= cols[1];
 const SHIRTS = [0x3b82f6, 0xec4899, 0xf59e0b, 0x10b981, 0xf8fafc, 0x8b5cf6];
 
@@ -34,12 +34,12 @@ const LAYOUTS = {
       " .MMMM....... ",
       "   ........   ",
     ],
-    legend: { E: "charging_dock", P: () => F.mkPillar(), K: () => F.mkGuardBooth(), M: () => F.mkMotorbikes() },
+    legend: { E: "charging_dock", P: () => [F.mkPillar], K: () => [F.mkGuardBooth], M: () => [F.mkMotorbikes] },
     build(k) {
       const colors = [0xe2e8f0, 0x991b1b, 0x1e3a8a, 0x3f3f46, 0xf8fafc, 0x0f766e, 0xca8a04, 0x475569];
       const cars = [...[5, 6, 8, 9, 10].map((col) => [1.5, col, 0]), ...[8, 9, 10].map((col) => [7.5, col, 180])];
       cars.forEach(([row, col, facing], i) => {
-        k.put(() => F.mkCar(colors[i]), row, col, facing);
+        k.put([F.mkCar, colors[i]], row, col, facing);
         for (const side of [-0.5, 0.5]) k.paint([row - 1, col + side], [row + 1, col + side], 0xf8fafc);
       });
     },
@@ -64,8 +64,8 @@ const LAYOUTS = {
       "   ........   ",
     ],
     legend: {
-      R: () => F.mkClothesRack(), S: () => F.mkBookshelf(1.8), G: () => F.mkGadgetTable(), T: () => F.mkDisplayTable(),
-      C: () => F.mkCheckout(), K: () => F.mkKiosk(), P: plant,
+      R: () => [F.mkClothesRack], S: () => [F.mkBookshelf], G: () => [F.mkGadgetTable], T: () => [F.mkDisplayTable],
+      C: () => [F.mkCheckout], K: () => [F.mkKiosk], P: plant,
     },
     build(k) {
       for (const line of [3.5, 6.5, 9.5]) {
@@ -96,11 +96,11 @@ const LAYOUTS = {
       " .G.......... ",
       "   ........   ",
     ],
-    legend: { O: () => F.mkDiningSet(), G: () => F.mkTrayStation() },
+    legend: { O: () => [F.mkDiningSet], G: () => [F.mkTrayStation] },
     build(k) {
-      k.put(() => F.mkFoodStall("PHỞ BÒ", 0xb91c1c), 1, 2.5);
-      k.put(() => F.mkFoodStall("CƠM TẤM", 0x15803d), 1, 5.5);
-      k.put(() => F.mkFoodStall("CÀ PHÊ", 0x92400e), 1, 8.5);
+      k.put([F.mkFoodStall, "PHỞ BÒ", 0xb91c1c], 1, 2.5);
+      k.put([F.mkFoodStall, "CƠM TẤM", 0x15803d], 1, 5.5);
+      k.put([F.mkFoodStall, "CÀ PHÊ", 0x92400e], 1, 8.5);
     },
     zones: [{ kind: "crowd", rows: [2, 2], cols: [2, 9], cost: 3 }, { kind: "hazard", rows: [0, 0], cols: [3, 10] }],
     restricted: [{ rows: [0, 0], cols: [3, 10] }],
@@ -124,15 +124,15 @@ const LAYOUTS = {
       "   ........   ",
     ],
     legend: {
-      E: "charging_dock", P: "planter_tree", W: () => F.mkWineWall(), H: () => F.mkHostDesk(),
-      O: (n) => F.mkFineTable(n % 2 ? 0x14503c : 0x7f1d2d), G: () => F.mkGrandPiano(), B: () => F.mkBooth(),
+      E: "charging_dock", P: "planter_tree", W: () => [F.mkWineWall], H: () => [F.mkHostDesk],
+      O: (n) => [F.mkFineTable, n % 2 ? 0x14503c : 0x7f1d2d], G: () => [F.mkGrandPiano], B: () => [F.mkBooth],
     },
     build(k) {
       // Two private rooms behind glass, the wine cellar next to them
       for (const line of [2.5, 6.5, 10.5]) k.wall([-0.4, line], [2.5, line], { glass: true, height: 1.9 });
       for (const [from, to] of [[2.5, 3.5], [5.5, 7.5], [9.5, 10.5]]) k.wall([2.5, from], [2.5, to], { glass: true, height: 1.9 });
-      k.put(() => F.mkBanquetTable(3.0, 0x14503c), 1, 4.5);
-      k.put(() => F.mkBanquetTable(3.0, 0x7f1d2d), 1, 8.5);
+      k.put([F.mkBanquetTable, 3.0, 0x14503c], 1, 4.5);
+      k.put([F.mkBanquetTable, 3.0, 0x7f1d2d], 1, 8.5);
       // Lounge
       k.model("corner_sofa", 7.05, 9.5);
       k.model("coffee_table", 8.2, 9.5);
@@ -170,11 +170,11 @@ const LAYOUTS = {
       " P..........P ",
       "   ........   ",
     ],
-    legend: { E: "charging_dock", L: "locker", P: plant, d: () => F.mkStudentDesk() },
+    legend: { E: "charging_dock", L: "locker", P: plant, d: () => [F.mkStudentDesk] },
     build(k) {
-      k.put(() => F.mkBoard("Tìm đường: BFS, DFS, UCS"), -0.4, 4);
-      k.put(() => F.mkBoard("A*: f(n) = g(n) + h(n)"), -0.4, 9);
-      for (const col of [5, 10]) k.put(() => F.mkOfficeDesk(), 1, col, 180); // the teacher faces the class
+      k.put([F.mkBoard, "Tìm đường: BFS, DFS, UCS"], -0.4, 4);
+      k.put([F.mkBoard, "A*: f(n) = g(n) + h(n)"], -0.4, 9);
+      for (const col of [5, 10]) k.put([F.mkOfficeDesk], 1, col, 180); // the teacher faces the class
       k.wall([-0.4, 6.5], [7.5, 6.5], { glass: true, height: 1.65 });
       k.wall([2.5, 1.5], [7.5, 1.5], { glass: true, height: 1.65 });
       for (const [from, to] of [[1.5, 3.5], [4.5, 8.5], [9.5, 11.5]]) k.wall([7.5, from], [7.5, to], { height: 0.9 });
@@ -200,11 +200,11 @@ const LAYOUTS = {
       "   ........   ",
     ],
     legend: {
-      E: "charging_dock", B: () => F.mkBookshelf(), S: () => F.mkBookStack(), C: () => F.mkCheckout(), D: () => F.mkOfficeDesk(),
-      A: () => F.mkArmchair(0x0f766e), P: plant,
+      E: "charging_dock", B: () => [F.mkBookshelf], S: () => [F.mkBookStack], C: () => [F.mkCheckout], D: () => [F.mkOfficeDesk],
+      A: () => [F.mkArmchair, 0x0f766e], P: plant,
     },
     build(k) {
-      for (const row of [6, 8]) for (const col of [5.5, 8.5]) k.put(() => F.mkReadingTable(), row, col);
+      for (const row of [6, 8]) for (const col of [5.5, 8.5]) k.put([F.mkReadingTable], row, col);
       k.model("floor_lamp", 6.5, 11.5, 180);
     },
     zones: [{ kind: "rug", rows: [6, 8], cols: [5, 9], cost: 2, color: 0x7c5a44 }],
@@ -228,11 +228,11 @@ const LAYOUTS = {
       "   ........   ",
     ],
     legend: {
-      L: () => F.mkCabinet(), X: () => F.mkExecDesk(), V: (n, f) => F.mkServerRack(f.leds, n), P: plant,
-      D: (n) => F.mkOfficeDesk(n % 2 ? 0x38bdf8 : 0xfbbf24),
+      L: () => [F.mkCabinet], X: () => [F.mkExecDesk], V: (n, f) => [F.mkServerRack, f.leds], P: plant,
+      D: (n) => (n % 2 ? [F.mkOfficeDesk] : [F.mkOfficeDesk, 0xfbbf24]),
     },
     build(k) {
-      k.put(() => F.mkMeetingTable(3.0, 1.2), 1, 2.5);
+      k.put([F.mkMeetingTable, 3.0, 1.2], 1, 2.5);
       for (const line of [3.5, 6.5, 10.5]) k.wall([-0.4, line], [3.5, line], { height: 1.7, glass: line !== 6.5 });
       k.wall([3.5, 1.5], [3.5, 3.5], { height: 1.7, glass: true });
       k.wall([3.5, 3.5], [3.5, 5.5], { height: 1.7, glass: true });
@@ -265,14 +265,14 @@ const LAYOUTS = {
       " ......A..... ",
       "   ........   ",
     ],
-    legend: { B: () => F.mkBookshelf(1.8), X: () => F.mkExecDesk(), A: () => F.mkArmchair(), D: () => F.mkOfficeDesk(0xf5b942), P: plant },
+    legend: { B: () => [F.mkBookshelf], X: () => [F.mkExecDesk], A: () => [F.mkArmchair], D: () => [F.mkOfficeDesk, 0xf5b942], P: plant },
     build(k) {
       k.wall([-0.4, 5.5], [3.5, 5.5], { glass: true, height: 1.9 });
       k.wall([3.5, 1.5], [3.5, 4.5], { glass: true, height: 1.9 });
       k.wall([3.5, 6.5], [3.5, 9.5], { glass: true, height: 1.9 });
-      k.put(() => F.mkMeetingTable(6.0, 1.4, 0x5b3a24), 1, 8.5);
-      k.put(() => F.mkSofa(0x5b3a24, 3.0), 6, 9.5);
-      k.put(() => F.mkTable(2.0, 1.0, 0.46, true), 7, 9.5);
+      k.put([F.mkMeetingTable, 6.0, 1.4, 0x5b3a24], 1, 8.5);
+      k.put([F.mkSofa, 0x5b3a24, 3.0], 6, 9.5);
+      k.put([F.mkTable, 2.0, 1.0, 0.46, true], 7, 9.5);
     },
     zones: [
       { kind: "rug", rows: [1, 3], cols: [2, 5], cost: 2, color: 0x7f1d1d },
@@ -298,9 +298,9 @@ const LAYOUTS = {
       " ............ ",
       "   ........   ",
     ],
-    legend: { U: () => F.mkWaterTank(), Y: () => F.mkPump(), Z: () => F.mkElectricCabinet() },
+    legend: { U: () => [F.mkWaterTank], Y: () => [F.mkPump], Z: () => [F.mkElectricCabinet] },
     build(k) {
-      for (const col of [3.5, 6.5, 9.5]) k.put(() => F.mkChiller(), 1, col);
+      for (const col of [3.5, 6.5, 9.5]) k.put([F.mkChiller], 1, col);
       k.pipe([2, 2], [2, 10], 2.5, 0x2563eb);
       k.pipe([5, 2], [5, 11], 2.7, 0xdc2626);
     },
@@ -320,7 +320,7 @@ function toPlan(layout, buildCore) {
     const sign = buildCore(f);
     for (const zone of layout.zones) {
       if (zone.kind === "crowd") continue; // people are not painted on the floor
-      f.add(() => F.mkArea(zone), ...cellToPos([(zone.rows[0] + zone.rows[1]) / 2, (zone.cols[0] + zone.cols[1]) / 2]));
+      f.add([F.mkArea, zone], ...cellToPos([(zone.rows[0] + zone.rows[1]) / 2, (zone.cols[0] + zone.cols[1]) / 2]));
     }
 
     const counts = {};
@@ -328,15 +328,15 @@ function toPlan(layout, buildCore) {
       if (" .#".includes(char)) return;
       const n = (counts[char] = (counts[char] ?? -1) + 1), piece = layout.legend[char], at = cellToPos([r, c]);
       if (typeof piece === "string") f.place(piece, ...at);
-      else f.add(() => piece(n, f), ...at);
+      else f.add(piece(n, f), ...at);
     }));
 
     const line = (from, to, thickness, height, y, color) => {
       const [x0, z0] = cellToPos(from), [x1, z1] = cellToPos(to);
-      f.add(() => F.mkBlock(Math.abs(x1 - x0) + thickness, height, Math.abs(z1 - z0) + thickness, y, color), (x0 + x1) / 2, (z0 + z1) / 2);
+      f.add([F.mkBlock, Math.abs(x1 - x0) + thickness, height, Math.abs(z1 - z0) + thickness, y, color], (x0 + x1) / 2, (z0 + z1) / 2);
     };
     layout.build({
-      put: (make, row, col, degrees) => f.add(make, ...cellToPos([row, col]), degrees),
+      put: (piece, row, col, degrees) => f.add(piece, ...cellToPos([row, col]), degrees),
       model: (kind, row, col, degrees) => f.place(kind, ...cellToPos([row, col]), degrees),
       wall: (from, to, options) => f.wall(cellToPos(from), cellToPos(to), options),
       paint: (from, to, color) => line(from, to, 0.07, 0.012, 0.014, color),

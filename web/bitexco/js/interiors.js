@@ -4,10 +4,10 @@
 import * as THREE from "three";
 import { floorCode, FLOOR_MAP, FLOORS, ROBOT_SPECS } from "./config.js";
 import { createFurnisher } from "./furnish.js";
-import { makeMat, mkPersonIndoor, mkRobot, mkWetSign } from "./furniture.js";
+import { makeMat, mkFlag, mkPersonIndoor, mkRobot, mkWetSign } from "./furniture.js";
 import { cellToPos, FloorGrid, keyOf, nearestCell, RX, RZ, sameCell } from "./grid.js";
 import { PLANS } from "./layouts.js";
-import { createFloorSign, createInteriorFloorTextures, createVietnamFlagTexture } from "./textures.js";
+import { createFloorSign, createInteriorFloorTextures } from "./textures.js";
 
 const WALL_HEIGHT = 3.2;
 const WET_COST = 3;
@@ -69,26 +69,6 @@ function addShell(group, plan) {
   const light = new THREE.PointLight(0xffe9c7, 6.5, 42, 1.8);
   light.position.set(0, 7.2, 2.0);
   group.add(light);
-}
-
-// Vietnamese flag on a pole at (x, z). Returns the function that makes it wave.
-function addFlag(group, x, z) {
-  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 4.4, 8), makeMat(0xe2e8f0, 0.25, 0.85));
-  pole.position.set(x, 2.2, z);
-  const cloth = new THREE.PlaneGeometry(2.8, 1.85, 16, 6).translate(1.4, 0, 0);
-  const rest = cloth.attributes.position.array.slice();
-  const flag = new THREE.Mesh(cloth, makeMat(0xffffff, 0.72, 0.05, { map: createVietnamFlagTexture(), side: THREE.DoubleSide }));
-  flag.position.set(x, 3.55, z);
-  group.add(pole, flag);
-  return (time) => {
-    const attr = cloth.attributes.position;
-    for (let i = 0; i < attr.count; i++) {
-      const bx = rest[i * 3];
-      attr.setZ(i, Math.sin(bx * 2.8 - time * 5.0) * (bx / 2.8) * 0.28);
-    }
-    attr.needsUpdate = true;
-    cloth.computeVertexNormals();
-  };
 }
 
 // ---- Grid overlay (key G) ----
@@ -193,7 +173,11 @@ function buildLayout(layoutId) {
   const plan = PLANS[layoutId](furnisher);
   furnisher.build();
   addShell(group, plan);
-  const wave = plan.flag ? addFlag(group, ...plan.flag) : null;
+  const flag = plan.flag ? mkFlag() : null;
+  if (flag) {
+    flag.group.position.set(plan.flag[0], 0, plan.flag[1]);
+    group.add(flag.group);
+  }
   const grid = new FloorGrid(furnisher.solids, plan.isRestricted);
 
   const sign = createFloorSign();
@@ -363,7 +347,7 @@ function buildLayout(layoutId) {
         mat.emissiveIntensity = on ? 1.6 : 0.7;
       }
       for (const part of furnisher.spinning) part.rotation.y += dt * 6.2; // helicopter rotor
-      wave?.(time);
+      flag?.wave(time);
     },
   };
 }
