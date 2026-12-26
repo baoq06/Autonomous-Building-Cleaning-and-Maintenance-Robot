@@ -300,9 +300,28 @@ const LAYOUTS = {
     ],
     legend: { U: () => [F.mkWaterTank], Y: () => [F.mkPump], Z: () => [F.mkElectricCabinet] },
     build(k) {
-      for (const col of [3.5, 6.5, 9.5]) k.put([F.mkChiller], 1, col);
-      k.pipe([2, 2], [2, 10], 2.5, 0x2563eb);
-      k.pipe([5, 2], [5, 11], 2.7, 0xdc2626);
+      // Two mains under the ceiling, both leave through it at the far end. A piece that comes down to a machine is a
+      // pipe of its own, so that only the piece itself is in the way of a robot and not everything below the main.
+      const COLD = "m3PipeBlue", HOT = "m3PipeRed", low = 2.5, high = 2.75;
+      const [left, coldZ] = cellToPos([2, 2]), [coldEnd] = cellToPos([2, 10]), [hotEnd, hotZ] = cellToPos([5, 11]);
+      k.pipe(COLD, 0.1, [left, low, coldZ], [coldEnd, low, coldZ], [coldEnd, 3.2, coldZ]);
+      k.pipe(HOT, 0.1, [left, high, hotZ], [hotEnd, high, hotZ], [hotEnd, 3.2, hotZ]);
+      for (const col of [3.5, 6.5, 9.5]) {
+        k.put([F.mkChiller], 1, col);
+        const [x, middle] = cellToPos([1, col]), z = middle + 0.75; // where the chiller has its two flanges
+        for (const [mat, from, y, main, down] of [[COLD, x - 1.84, low, coldZ, 0.27], [HOT, x - 1.68, high, hotZ, 0.5]]) {
+          k.branch(mat, 0.06, [from, y, main], [from, y, z], [from, 1.4, z]);
+          k.pipe(mat, 0.06, [from, 1.4, z], [from, down, z], [x - 1.53, down, z]);
+        }
+      }
+      for (const col of [3, 5, 7]) { // the filling pipe of a water tank
+        const [x, z] = cellToPos([3, col]);
+        k.branch(COLD, 0.05, [x + 0.88, low, coldZ], [x + 0.88, low, z + 0.3], [x + 0.88, 2.02, z + 0.3]);
+      }
+      for (const col of [3, 5]) { // the outlet of a pump
+        const [x, z] = cellToPos([6, col]);
+        k.branch(HOT, 0.075, [x + 0.46, high, hotZ], [x + 0.46, high, z - 0.12], [x + 0.46, 1.68, z - 0.12]);
+      }
     },
     zones: [{ kind: "grate", rows: [4, 5], cols: [4, 8], cost: 2 }],
     restricted: [{ rows: [0, 9], cols: [0, 13] }],
@@ -340,7 +359,8 @@ function toPlan(layout, buildCore) {
       model: (kind, row, col, degrees) => f.place(kind, ...cellToPos([row, col]), degrees),
       wall: (from, to, options) => f.wall(cellToPos(from), cellToPos(to), options),
       paint: (from, to, color) => line(from, to, 0.07, 0.012, 0.014, color),
-      pipe: (from, to, y, color) => line(from, to, 0.2, 0.2, y, color),
+      pipe: (mat, radius, ...points) => f.add([F.mkPipe, mat, radius, points], 0, 0), // [x, y, z] in metres
+      branch: (mat, radius, ...points) => f.add([F.mkPipe, mat, radius, points, 0.13], 0, 0), // starts inside a main
     });
 
     const { floor, shell, zones, staffOnly, dirt } = layout;

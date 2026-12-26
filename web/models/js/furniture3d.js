@@ -92,24 +92,70 @@ const corner_sofa = fitted(3.07, 2.09, (b) => {
   pillow(0.63, 0.32, 0.655, 0.805, -0.62, 12); pillow(0.63, 0.32, 0.655, 0.805, -0.3, 14);
 });
 
-// nét chữ khối, mỗi nét là một đoạn thẳng trong khung 0..1
-const GLYPH = {
-  ' ': [], A: [[0, 0, 0, 0.7], [0, 0.7, 0.42, 1], [0.42, 1, 0.85, 0.7], [0.85, 0.7, 0.85, 0], [0, 0.4, 0.85, 0.4]], D: [[0, 0, 0, 1], [0, 1, 0.55, 1], [0.55, 1, 0.85, 0.7], [0.85, 0.7, 0.85, 0.3], [0.85, 0.3, 0.55, 0], [0.55, 0, 0, 0]],
-  G: [[0.85, 1, 0, 1], [0, 1, 0, 0], [0, 0, 0.85, 0], [0.85, 0, 0.85, 0.5], [0.85, 0.5, 0.45, 0.5]], K: [[0, 0, 0, 1], [0, 0.45, 0.8, 1], [0.25, 0.62, 0.85, 0]],
-  S: [[0.85, 1, 0, 1], [0, 1, 0, 0.5], [0, 0.5, 0.85, 0.5], [0.85, 0.5, 0.85, 0], [0.85, 0, 0, 0]], Y: [[0, 1, 0.42, 0.5], [0.85, 1, 0.42, 0.5], [0.42, 0.5, 0.42, 0]],
-  B: [[0, 0, 0, 1], [0, 1, 0.7, 1], [0.7, 1, 0.7, 0.5], [0, 0.5, 0.82, 0.5], [0.82, 0.5, 0.82, 0], [0.82, 0, 0, 0]], X: [[0, 0, 0.85, 1], [0, 1, 0.85, 0]],
-  R: [[0, 0, 0, 1], [0, 1, 0.8, 1], [0.8, 1, 0.8, 0.5], [0.8, 0.5, 0, 0.5], [0.35, 0.5, 0.85, 0]],
-  E: [[0, 0, 0, 1], [0, 1, 0.8, 1], [0, 0.5, 0.65, 0.5], [0, 0, 0.8, 0]], C: [[0.85, 1, 0, 1], [0, 1, 0, 0], [0, 0, 0.85, 0]],
-  P: [[0, 0, 0, 1], [0, 1, 0.8, 1], [0.8, 1, 0.8, 0.5], [0.8, 0.5, 0, 0.5]], T: [[0, 1, 0.9, 1], [0.45, 1, 0.45, 0]], I: [[0.45, 0, 0.45, 1]],
-  O: [[0, 0, 0, 1], [0, 1, 0.85, 1], [0.85, 1, 0.85, 0], [0.85, 0, 0, 0]], N: [[0, 0, 0, 1], [0, 1, 0.85, 0], [0.85, 0, 0.85, 1]],
-  V: [[0, 1, 0.42, 0], [0.85, 1, 0.42, 0]],
-};
+// Chữ khối cho bảng tên, cao từ 0 đến 1. w: bề rộng, lines và loops: nét hở và nét kín cho theo tim nét
+// [x, y, bán kính bo góc vuông], areas: mảng đa giác cho các nét xiên.
+const GLYPH = (() => {
+  const t = 0.16, L = t / 2, B = L, T = 1 - L;
+  const lean = (x0, y0, x1, y1) => { const k = t * Math.hypot(x1 - x0, y1 - y0) / Math.abs(y1 - y0); return [[x0, y0], [x0 + k, y0], [x1 + k, y1], [x1, y1]]; }; // x0, x1: mép trái ở hai đầu
+  const vee = [[0, 1], [0.285, 0], [0.455, 0], [0.74, 1], [0.574, 1], [0.37, 0.284], [0.166, 1]];
+  const bowl = (y, R, r) => [[L, y], [L, T], [R, T, r], [R, y, r], [L, y]];
+  return {
+    ' ': { w: 0.3 },
+    A: { w: 0.74, areas: [vee.map(([x, y]) => [x, 1 - y])], lines: [[[0.16, 0.27], [0.58, 0.27]]] },
+    B: { w: 0.66, lines: [bowl(0.5, 0.54, 0.2)], loops: [[[L, B], [0.58, B, 0.2], [0.58, 0.5, 0.2], [L, 0.5]]] },
+    C: { w: 0.68, lines: [[[0.6, 0.64], [0.6, T, 0.26], [L, T, 0.26], [L, B, 0.26], [0.6, B, 0.26], [0.6, 0.36]]] },
+    D: { w: 0.7, loops: [[[L, B], [0.62, B, 0.3], [0.62, T, 0.3], [L, T]]] },
+    E: { w: 0.56, lines: [[[0.56, T], [L, T], [L, B], [0.56, B]], [[L, 0.5], [0.5, 0.5]]] },
+    G: { w: 0.72, lines: [[[0.64, 0.64], [0.64, T, 0.26], [L, T, 0.26], [L, B, 0.26], [0.64, B, 0.26], [0.64, 0.46], [0.38, 0.46]]] },
+    I: { w: t, lines: [[[L, 0], [L, 1]]] },
+    K: { w: 0.68, lines: [[[L, 0], [L, 1]]], areas: [[[t, 0.3], [0.66, 1], [0.463, 1], [L, 0.464], [L, 0.3]], lean(0.19, 0.6, 0.5, 0)] },
+    N: { w: 0.68, lines: [[[L, 0], [L, 1]], [[0.6, 0], [0.6, 1]]], areas: [lean(0, 1, 0.5, 0)] },
+    O: { w: 0.74, loops: [[[L, B, 0.28], [0.66, B, 0.28], [0.66, T, 0.28], [L, T, 0.28]]] },
+    P: { w: 0.64, lines: [[[L, 0], ...bowl(0.42, 0.56, 0.23).slice(1)]] },
+    R: { w: 0.67, lines: [[[L, 0], ...bowl(0.42, 0.56, 0.23).slice(1)]], areas: [lean(0.27, 0.42, 0.49, 0)] },
+    S: { w: 0.62, lines: [[[0.54, 0.7], [0.54, T, 0.2], [L, T, 0.2], [L, 0.5, 0.2], [0.54, 0.5, 0.2], [0.54, B, 0.2], [L, B, 0.2], [L, 0.3]]] },
+    T: { w: 0.64, lines: [[[0, T], [0.64, T]], [[0.32, 0], [0.32, T]]] },
+    V: { w: 0.74, areas: [vee] },
+    X: { w: 0.68, areas: [lean(0, 0, 0.5, 1), lean(0, 1, 0.5, 0)] },
+    Y: { w: 0.7, areas: [[[0, 1], [0.27, 0.4], [0.27, 0], [0.43, 0], [0.43, 0.4], [0.7, 1], [0.524, 1], [0.35, 0.612], [0.176, 1]]] },
+  };
+})();
+
+// nét dày 0,16 chạy theo tim, góc có bán kính thì bo tròn
+function stroke(points, closed) {
+  const n = points.length, path = [], left = [], right = [];
+  const put = (x, y) => { const p = path.at(-1); if (!p || Math.hypot(p[0] - x, p[1] - y) > 1e-4) path.push([x, y]); };
+  points.forEach(([x, y, r = 0], i) => {
+    const [ax, ay] = points[(i + n - 1) % n], [cx, cy] = points[(i + 1) % n];
+    for (let k = 0; k <= (r ? 8 : 0); k++) {
+      const a = k / 8 * Math.PI / 2, s = r * (1 - Math.sin(a)), q = r * (1 - Math.cos(a));
+      put(x + Math.sign(ax - x) * s + Math.sign(cx - x) * q, y + Math.sign(ay - y) * s + Math.sign(cy - y) * q);
+    }
+  });
+  if (closed && Math.hypot(path[0][0] - path.at(-1)[0], path[0][1] - path.at(-1)[1]) < 1e-4) path.pop();
+  const m = path.length, toward = (i) => { const [x0, y0] = path[(i + m) % m], [x1, y1] = path[(i + 1) % m], d = Math.hypot(x1 - x0, y1 - y0); return [(x1 - x0) / d, (y1 - y0) / d]; };
+  path.forEach(([x, y], i) => {
+    const u = toward(closed || i ? i - 1 : 0), v = toward(closed || i < m - 1 ? i : m - 2), k = 0.08 / (1 + u[0] * v[0] + u[1] * v[1]);
+    const dx = -(u[1] + v[1]) * k, dy = (u[0] + v[0]) * k;
+    left.push([x + dx, y + dy]); right.push([x - dx, y - dy]);
+  });
+  return closed ? [right, left] : [[...left, ...right.reverse()]];
+}
+
+// dòng chữ nổi nằm trong khoảng 0,92 x size cho mỗi chữ, tính từ mép phải right. z: mặt sau của chữ
 export function lettering(b, mat, text, right, y, z, size) {
-  const step = size * 0.92, left = right - text.length * step, t = size * 0.13;
-  [...text].forEach((ch, i) => GLYPH[ch].forEach(([x0, y0, x1, y1]) => {
-    const k = size * 0.72, dx = (x1 - x0) * k, dy = (y1 - y0) * size;
-    b.add(mat, new THREE.BoxGeometry(Math.hypot(dx, dy) + t, t, 0.004), pose(left + i * step + (x0 + x1) / 2 * k, y + (y0 + y1) / 2 * size, z, 0, 0, Math.atan2(dy, dx)));
-  }));
+  const chars = [...text].map((ch) => GLYPH[ch]), left = right - chars.length * size * 0.92, room = right - left - size * 0.3;
+  const own = chars.reduce((sum, c) => sum + c.w * size, 0), gap = Math.min(size * 0.3, (room - own) / (chars.length - 1)), depth = Math.max(0.004, size * 0.04);
+  const vectors = (pts) => pts.map(([px, py]) => new THREE.Vector2(px * size, py * size));
+  let x = left + (room - own - gap * (chars.length - 1)) / 2;
+  for (const { w, lines = [], loops = [], areas = [] } of chars) {
+    for (const [outer, hole] of [...lines.map((p) => stroke(p, false)), ...loops.map((p) => stroke(p, true)), ...areas.map((p) => [p])]) {
+      const shape = new THREE.Shape(vectors(outer));
+      if (hole) shape.holes.push(new THREE.Path(vectors(hole)));
+      extrude(b, mat, shape, depth, pose(x, y, z + depth / 2));
+    }
+    x += w * size + gap;
+  }
 }
 
 // quầy lễ tân co giãn theo số ô; mặt trước cho khách, phía sau khoét chỗ cho nhân viên
@@ -126,7 +172,7 @@ function reception(b, w = 4.07, d = 1.36) {
   span(b, 'm3Hollow', [-x1, x1], [0.3, 1.03], [F - 0.13, F - 0.09]);
   for (const s of [-1, 1]) span(b, 'm3Hollow', s > 0 ? [x1 - 0.01, x1 + 0.01] : [-x1 - 0.01, -x1 + 0.01], [0.3, 1.03], [zc + 0.01, F - 0.1]);
   for (const y of [0.42, 0.74]) span(b, 'm3Slate', [-x1, x1], [y - 0.02, y + 0.02], [zc + 0.02, F - 0.1]);
-  lettering(b, 'm3SlateDark', 'RECEPTION', B - 0.05, 0.26, F + 0.002, 0.085);
+  lettering(b, 'm3SlateDark', 'RECEPTION', B - 0.05, 0.26, F, 0.085);
 }
 
 const console_table = fitted(1.38, 0.52, (b) => {

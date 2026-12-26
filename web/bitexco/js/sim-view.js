@@ -19,7 +19,7 @@ function flat(geometry, color, opacity = 1) {
 export function createSimView() {
   const group = new THREE.Group();
 
-  const tiles = new Map();
+  const tiles = new Map(); // cell -> { mesh, color, opacity }, the look the mesh is fading to
   const tileGeometry = new THREE.PlaneGeometry(1.7, 1.45);
   for (let r = 0; r < GRID_H; r++) {
     for (let c = 0; c < GRID_W; c++) {
@@ -27,7 +27,7 @@ export function createSimView() {
       const [x, z] = cellToPos([r, c]);
       tile.position.set(x, 0.075, z);
       tile.visible = false;
-      tiles.set(keyOf([r, c]), tile);
+      tiles.set(keyOf([r, c]), { mesh: tile, color: new THREE.Color(), opacity: 0 });
       group.add(tile);
     }
   }
@@ -42,7 +42,7 @@ export function createSimView() {
   const start = flat(new THREE.RingGeometry(0.62, 0.76, 40), 0xffffff);
   start.visible = false;
 
-  const goal = new THREE.Group();
+  const goal = new THREE.Group(), pin = new THREE.Group();
   const goalMat = new THREE.MeshStandardMaterial({ color: GOAL_COLOR, emissive: GOAL_COLOR, emissiveIntensity: 0.35, roughness: 0.4 });
   const head = new THREE.Mesh(new THREE.SphereGeometry(0.34, 20, 14), goalMat);
   head.position.y = 1.55;
@@ -51,12 +51,13 @@ export function createSimView() {
   tip.position.y = 0.72;
   const base = flat(new THREE.RingGeometry(0.42, 0.62, 40), GOAL_COLOR);
   base.position.y = 0.1;
-  goal.add(head, tip, base);
+  goal.add(pin.add(head, tip), base);
   goal.visible = false;
 
   const route = new THREE.Group();
   group.add(hover, start, goal, route);
 
+  let time = 0;
   const put = (obj, cell, y) => {
     obj.visible = !!cell;
     if (!cell) return;
@@ -82,17 +83,35 @@ export function createSimView() {
     },
     // Colours the cells for one search step; `quiet` fades them behind the route
     showStep(step, quiet = false) {
-      for (const tile of tiles.values()) tile.visible = false;
+      for (const tile of tiles.values()) {
+        tile.opacity = 0;
+        if (!step) tile.mesh.visible = false;
+      }
       if (!step) return;
       const paint = (cell, kind, opacity) => {
         const tile = tiles.get(keyOf(cell));
-        tile.visible = true;
-        tile.material.color.setHex(COLORS[kind]);
-        tile.material.opacity = quiet ? opacity * 0.42 : opacity;
+        tile.color.setHex(COLORS[kind]);
+        tile.opacity = quiet ? opacity * 0.42 : opacity;
+        if (tile.mesh.visible) return;
+        tile.mesh.visible = true;
+        tile.mesh.material.opacity = 0;
+        tile.mesh.material.color.copy(tile.color);
       };
       for (const cell of step.explored) paint(cell, "explored", 0.68);
       for (const cell of step.frontier) paint(cell, "frontier", 0.78);
       if (!quiet) paint(step.node, "node", 0.95);
+    },
+    update(dt) {
+      time += dt;
+      const k = 1 - Math.exp(-dt * 15);
+      for (const { mesh, color, opacity } of tiles.values()) {
+        if (!mesh.visible) continue;
+        mesh.material.color.lerp(color, k);
+        mesh.material.opacity += (opacity - mesh.material.opacity) * k;
+        if (!opacity && mesh.material.opacity < 0.01) mesh.visible = false;
+      }
+      pin.position.y = 0.09 + 0.09 * Math.sin(time * 2.6);
+      base.scale.setScalar(1 + 0.06 * Math.sin(time * 2.6));
     },
     showRoute(path, color) {
       clearRoute();

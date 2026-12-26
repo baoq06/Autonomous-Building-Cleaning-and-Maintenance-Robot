@@ -1,8 +1,8 @@
 /* Architectural Glassmorphism UX/UI — crisp, readable over Day, Sunset, and Night skies */
 
 :root {
-  --glass-bg: rgba(13, 21, 35, 0.72);
-  --glass-bg-hover: rgba(24, 38, 62, 0.86);
+  --glass-bg: rgba(13, 21, 35, 0.86); /* no backdrop blur: over a moving picture it is redone every frame */
+  --glass-bg-hover: rgba(24, 38, 62, 0.92);
   --glass-border: rgba(255, 255, 255, 0.16);
   --glass-shadow: 0 12px 34px rgba(6, 12, 24, 0.36);
   --text-primary: #f4f7fc;
@@ -44,8 +44,6 @@ html, body {
 
 .glass-card {
   background: var(--glass-bg);
-  backdrop-filter: blur(18px) saturate(140%);
-  -webkit-backdrop-filter: blur(18px) saturate(140%);
   border: 1px solid var(--glass-border);
   border-radius: var(--radius-lg);
   box-shadow: var(--glass-shadow);
@@ -53,8 +51,6 @@ html, body {
 
 .glass-pill {
   background: var(--glass-bg);
-  backdrop-filter: blur(18px) saturate(140%);
-  -webkit-backdrop-filter: blur(18px) saturate(140%);
   border: 1px solid var(--glass-border);
   border-radius: var(--radius-pill);
   box-shadow: var(--glass-shadow);
@@ -498,8 +494,7 @@ html, body {
 .shortcut-hint {
   font-size: 10.5px;
   color: rgba(244, 247, 252, 0.94);
-  background: rgba(11, 18, 30, 0.62);
-  backdrop-filter: blur(10px);
+  background: rgba(11, 18, 30, 0.78);
   border: 1px solid rgba(255, 255, 255, 0.12);
   padding: 4px 14px;
   border-radius: 999px;
@@ -511,8 +506,7 @@ html, body {
   position: fixed;
   z-index: 25;
   pointer-events: none;
-  background: rgba(12, 20, 36, 0.88);
-  backdrop-filter: blur(12px);
+  background: rgba(12, 20, 36, 0.92);
   border: 1px solid var(--tip-accent, var(--accent));
   border-radius: 12px;
   padding: 8px 12px;
@@ -560,6 +554,8 @@ html, body {
 
 .room-label {
   position: absolute;
+  left: 0;
+  top: 0;
   transform: translate(-50%, -50%);
   padding: 4px 10px;
   border-radius: 999px;
@@ -567,10 +563,10 @@ html, body {
   font-weight: 700;
   letter-spacing: 0.15px;
   white-space: nowrap;
-  background: rgba(12, 20, 36, 0.78);
-  backdrop-filter: blur(8px);
+  background: rgba(12, 20, 36, 0.84);
   border: 1px solid rgba(255, 255, 255, 0.22);
   color: #f4f7fc;
+  will-change: transform;
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
 }
 
@@ -616,6 +612,22 @@ html, body {
   border-top-color: #38bdf8;
   border-radius: 50%;
   animation: spin 0.85s linear infinite;
+}
+
+.loading-track {
+  width: 260px;
+  height: 4px;
+  margin-top: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  overflow: hidden;
+}
+
+.loading-track > div {
+  height: 100%;
+  background: #38bdf8;
+  transform: scaleX(0);
+  transform-origin: left;
 }
 
 @keyframes spin {

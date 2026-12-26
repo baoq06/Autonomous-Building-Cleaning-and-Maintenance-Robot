@@ -1,13 +1,14 @@
-// Places models from web/models on an interior floor. Each kind is drawn once and instanced, so a floor
-// with forty desks costs a handful of draw calls. Units are metres, a model's front faces +Z.
+// Places models from web/models on an interior floor. Each kind is drawn once; merge.js then turns all furniture of the
+// floor into one mesh, except for kinds that are there so often that instancing them saves memory.
+// Units are metres, a model's front faces +Z.
 
 import * as THREE from "three";
-import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { Batch } from "../../js/batch.js";
 import { FURNITURE } from "../../models/js/furniture3d.js";
 import { OFFICE } from "../../models/js/office3d.js";
 import { PARTS, SKY } from "../../models/js/sky3d.js";
 import { collectSolids, RX, RZ } from "./grid.js";
+import { mergeParts, partsOf } from "./merge.js";
 import { createInteriorFloorTextures } from "./textures.js";
 
 const MODELS = { ...FURNITURE, ...OFFICE, ...SKY, ...PARTS };
@@ -15,12 +16,14 @@ const MODELS = { ...FURNITURE, ...OFFICE, ...SKY, ...PARTS };
 // Heights a robot can bump into, same limits as collectSolids in grid.js
 const LOW = 0.12, HIGH = 1.3;
 
+const INSTANCED_FROM = 120000; // vertices of all pieces of one kind and material together
+
 // Kinds whose obstacle is not simply their outline: [x0, x1, z0, z1]
 const FOOTPRINTS = {
   charging_dock: [-0.42, 0.42, -0.78, -0.64], // the pad is meant to be driven onto, only the tower is in the way
 };
 
-const prototypes = new Map();
+const prototypes = new Map(), patterns = new Map();
 
 function prototype(kind) {
   if (!prototypes.has(kind)) {
@@ -64,29 +67,6 @@ function rugGeometry(x, z, width, depth) {
   return geometry;
 }
 
-// Hundreds of small meshes -> one mesh per material, added to the group
-function mergeInto(group, objects) {
-  const batches = new Map();
-  for (const object of objects) object.traverse((o) => {
-    if (!o.isMesh) return;
-    const geometry = (o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone()).applyMatrix4(o.matrixWorld);
-    const wanted = o.material.map ? ["position", "normal", "uv"] : ["position", "normal"];
-    for (const name of Object.keys(geometry.attributes)) if (!wanted.includes(name)) geometry.deleteAttribute(name);
-    geometry.clearGroups();
-    const key = `${o.material.uuid}|${o.castShadow}|${o.receiveShadow}`;
-    if (!batches.has(key)) batches.set(key, { like: o, geometries: [] });
-    batches.get(key).geometries.push(geometry);
-    o.geometry.dispose();
-  });
-  for (const { like, geometries } of batches.values()) {
-    const mesh = new THREE.Mesh(mergeGeometries(geometries), like.material);
-    mesh.castShadow = like.castShadow;
-    mesh.receiveShadow = like.receiveShadow;
-    group.add(mesh);
-    for (const g of geometries) g.dispose();
-  }
-}
-
 const solidBox = (x0, x1, z0, z1, y1 = 1) => new THREE.Box3(new THREE.Vector3(x0, 0, z0), new THREE.Vector3(x1, y1, z1));
 
 export function createFurnisher(group) {
@@ -103,7 +83,10 @@ export function createFurnisher(group) {
     leds,
 
     // Pattern of the floor textures (textures.js) for use in a rug material
-    texture: (kind) => createInteriorFloorTextures(kind).map,
+    texture(kind) {
+      if (!patterns.has(kind)) patterns.set(kind, createInteriorFloorTextures(kind).map);
+      return patterns.get(kind);
+    },
 
     // A moving part, turning about its own vertical axis
     spin(part, x, y, z) {
@@ -174,9 +157,13 @@ export function createFurnisher(group) {
 
     // Call once, after everything has been placed
     build() {
-      group.add(built.build());
+      const parts = partsOf(built.build());
       for (const [kind, matrices] of placed) {
         for (const { geometry, material, castShadow, receiveShadow } of prototype(kind).meshes) {
+          if (matrices.length < 4 || geometry.attributes.position.count * matrices.length < INSTANCED_FROM) {
+            for (const matrix of matrices) parts.push({ geometry, material, matrix, castShadow, receiveShadow });
+            continue;
+          }
           const mesh = new THREE.InstancedMesh(geometry, material, matrices.length);
           matrices.forEach((matrix, i) => mesh.setMatrixAt(i, matrix));
           Object.assign(mesh, { castShadow, receiveShadow });
@@ -184,7 +171,8 @@ export function createFurnisher(group) {
         }
       }
       solids.push(...collectSolids(drawn));
-      mergeInto(group, drawn);
+      for (const object of drawn) parts.push(...partsOf(object));
+      group.add(...mergeParts(parts, new Set(leds.map(({ mat }) => mat))));
     },
   };
   return furnisher;

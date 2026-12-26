@@ -295,7 +295,7 @@ const feature_wall = fitted(6.4, 0.3, (b) => {
   span(b, 'm3Stone', [-3.2, 3.2], [0, 2.75], [-0.14, 0.02], 0.01);
   for (const s of [-1, 1]) for (let i = 0; i < 11; i++) { const x = s * (1.98 + i * 0.115); span(b, 'm3Walnut', [x - 0.03, x + 0.03], [0.02, 2.73], [0.01, 0.09]); }
   span(b, 'm3LightWarm', [-1.86, 1.86], [0.03, 0.05], [0.02, 0.05]); span(b, 'm3LightWarm', [-1.86, 1.86], [2.68, 2.7], [0.02, 0.05]);
-  lettering(b, 'm3LightWarm', 'BITEXCO', 1.44, 1.72, 0.03, 0.44);
+  lettering(b, 'm3LightWarm', 'BITEXCO', 1.44, 1.72, 0.02, 0.44);
 });
 
 const entrance_door = fitted(4.2, 0.4, (b) => {

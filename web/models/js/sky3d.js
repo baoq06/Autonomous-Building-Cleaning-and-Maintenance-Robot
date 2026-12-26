@@ -94,7 +94,7 @@ const photo_backdrop = fitted(3.4, 0.5, (b) => {
   span(b, 'm3SteelDark', [-1.7, 1.7], [0, 0.05], [-0.24, 0.24], 0.01); span(b, 'm3HullBlue', [-1.65, 1.65], [0.05, 2.5], [-0.08, 0.0], 0.01);
   extrude(b, 'm3Orange', disc(0.62), 0.02, pose(0.98, 1.4, 0.005), 0, 28); // mặt trời lặn sau thành phố
   SKYLINE.forEach((h, i) => span(b, i % 2 ? 'm3SlateDark' : 'm3Slate', [-1.62 + i * 0.18, -1.45 + i * 0.18], [0.05, 0.35 + h * 0.85], [0.0, 0.035 + (i % 3) * 0.015]));
-  lettering(b, 'm3LightWarm', 'SAIGON', 0.2, 1.98, 0.02, 0.3); lettering(b, 'm3LightWarm', 'SKYDECK', 0.42, 1.52, 0.02, 0.3);
+  lettering(b, 'm3LightWarm', 'SAIGON', 0.2, 1.98, 0, 0.3); lettering(b, 'm3LightWarm', 'SKYDECK', 0.42, 1.52, 0, 0.3);
   span(b, 'm3LightWarm', [-1.6, 1.6], [2.46, 2.475], [0.0, 0.03]); for (const s of [-1, 1]) extrude(b, 'm3Brass', disc(0.13), 0.02, pose(s * 0.42, 0.061, 0.14, -Math.PI / 2), 0, 18);
 });
 
@@ -118,7 +118,7 @@ const souvenir_shelf = fitted(2, 0.45, (b) => {
 const ticket_counter = fitted(2.4, 0.8, (b) => {
   span(b, 'm3SlateDark', [-1.15, 1.15], [0, 0.1], [-0.3, 0.32]); span(b, 'm3HullBlue', [-1.2, 1.2], [0.1, 1.02], [0.26, 0.36], 0.01); for (const s of [-1, 1]) span(b, 'm3Laminate', s > 0 ? [1.12, 1.2] : [-1.2, -1.12], [0.1, 1.02], [-0.36, 0.3], 0.008);
   span(b, 'm3OakLight', [-1.2, 1.2], [1.02, 1.07], [0.02, 0.4], 0.01); span(b, 'm3OakLight', [-1.14, 1.14], [0.7, 0.74], [-0.38, 0.27], 0.006); span(b, 'm3LightWarm', [-1.15, 1.15], [0.105, 0.12], [0.36, 0.366]);
-  lettering(b, 'm3LightWarm', 'SKYDECK', 0.6, 0.5, 0.364, 0.17);
+  lettering(b, 'm3LightWarm', 'SKYDECK', 0.6, 0.5, 0.36, 0.17);
   for (const x of [-0.6, 0.6]) { block(b, 'm3Plastic', 0.42, 0.28, 0.02, pose(x, 1.0, -0.02, 0, Math.PI), 0.006); span(b, 'm3Plastic', [x - 0.02, x + 0.02], [0.74, 0.9], [-0.01, 0.01]); span(b, 'm3Plastic', [x - 0.15, x + 0.15], [0.74, 0.755], [-0.28, -0.16], 0.004); span(b, 'm3Screen', [x - 0.19, x + 0.19], [0.88, 1.12], [-0.033, -0.031]); }
   span(b, 'm3Plastic', [-0.1, 0.1], [1.07, 1.2], [0.1, 0.24], 0.012); span(b, 'm3White', [-0.04, 0.04], [1.19, 1.24], [0.17, 0.172]);
 });
@@ -188,7 +188,7 @@ const floor_lamp = fitted(1.3, 0.4, (b) => { // đèn cây cần cong, chao đè
 });
 const host_stand = fitted(0.62, 0.48, (b) => {
   span(b, 'm3SteelDark', [-0.28, 0.28], [0, 0.03], [-0.2, 0.2], 0.008); span(b, 'm3Walnut', [-0.24, 0.24], [0.03, 1.0], [-0.12, 0.14], 0.012); block(b, 'm3Stone', 0.6, 0.035, 0.44, pose(0, 1.06, 0, 0 - 14 * deg), 0.01); // mặt nghiêng về phía nhân viên (-z)
-  block(b, 'm3Screen', 0.22, 0.006, 0.16, pose(0.12, 1.075, -0.04, -14 * deg), 0.002, 1); block(b, 'm3White', 0.16, 0.012, 0.22, pose(-0.14, 1.082, -0.02, -14 * deg), 0.003, 1); lettering(b, 'm3LightWarm', 'SKY', 0.135, 0.62, 0.142, 0.1); lettering(b, 'm3LightWarm', 'BAR', 0.135, 0.46, 0.142, 0.1);
+  block(b, 'm3Screen', 0.22, 0.006, 0.16, pose(0.12, 1.075, -0.04, -14 * deg), 0.002, 1); block(b, 'm3White', 0.16, 0.012, 0.22, pose(-0.14, 1.082, -0.02, -14 * deg), 0.003, 1); lettering(b, 'm3LightWarm', 'SKY', 0.135, 0.62, 0.14, 0.1); lettering(b, 'm3LightWarm', 'BAR', 0.135, 0.46, 0.14, 0.1);
 });
 
 // ------------------------------------------------------------ sân trực thăng

@@ -1,157 +1,36 @@
-// Main Three.js ArchViz Application:
-// Physical Preetham Sky, Sky-baked PMREM Reflections, FogExp2, EffectComposer + UnrealBloomPass + OutputPass.
+// The page: scene, light, camera, the panels around the picture and the frame loop.
+// sky.js draws the sky and makes the reflections, pipeline.js turns the scene into the picture on the screen.
 
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { Sky } from "three/addons/objects/Sky.js";
-import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
-import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
-import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
-import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 
 import { FLOORS, FLOOR_MAP, LAYOUTS, layoutCode, MOODS } from "./config.js";
 import { createBitexcoTower } from "./bitexco.js";
 import { createCityEnvironment } from "./city.js";
 import { createInteriorManager } from "./interiors.js";
+import { createPipeline } from "./pipeline.js";
 import { createSimulation } from "./simulation.js";
+import { createSky, sunDirection } from "./sky.js";
 
 // ---- Renderer ----
 const canvas = document.getElementById("viewport");
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-renderer.setSize(window.innerWidth, window.innerHeight);
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" }); // smoothing happens in pipeline.js
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = MOODS.day.exposure;
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.shadowMap.type = THREE.PCFShadowMap;
 
 const scene = new THREE.Scene();
-scene.fog = new THREE.FogExp2(MOODS.day.fogColor, MOODS.day.fogDensity);
+scene.fog = new THREE.Fog(0xffffff, 1, 2);
+const sky = createSky(renderer);
+scene.add(sky.dome);
 
-// ---- Physical Atmospheric Sky (Preetham Scattering) + Night Twilight Sky ----
-const sky = new Sky();
-sky.scale.setScalar(460);
-scene.add(sky);
-
-const nightSkyMat = new THREE.ShaderMaterial({
-  side: THREE.BackSide,
-  depthWrite: false,
-  uniforms: {
-    topColor: { value: new THREE.Color(MOODS.night.skyTop) },
-    bottomColor: { value: new THREE.Color(MOODS.night.skyHorizon) },
-  },
-  vertexShader: `
-    varying vec3 vWorldPos;
-    void main() {
-      vec4 wp = modelMatrix * vec4(position, 1.0);
-      vWorldPos = wp.xyz;
-      gl_Position = projectionMatrix * viewMatrix * wp;
-    }
-  `,
-  fragmentShader: `
-    uniform vec3 topColor;
-    uniform vec3 bottomColor;
-    varying vec3 vWorldPos;
-    void main() {
-      float h = clamp(normalize(vWorldPos).y * 1.4, 0.0, 1.0);
-      gl_FragColor = vec4(mix(bottomColor, topColor, pow(h, 0.62)), 1.0);
-    }
-  `,
-});
-const nightSkyMesh = new THREE.Mesh(new THREE.SphereGeometry(420, 32, 20), nightSkyMat);
-nightSkyMesh.visible = false;
-scene.add(nightSkyMesh);
-
-// Subtle night starfield
-const starCount = 480;
-const starPos = new Float32Array(starCount * 3);
-for (let i = 0; i < starCount; i++) {
-  const th = Math.random() * Math.PI * 2;
-  const ph = Math.acos(0.18 + Math.random() * 0.82);
-  const r = 360;
-  starPos[i * 3] = Math.sin(ph) * Math.cos(th) * r;
-  starPos[i * 3 + 1] = Math.cos(ph) * r;
-  starPos[i * 3 + 2] = Math.sin(ph) * Math.sin(th) * r;
-}
-const starGeom = new THREE.BufferGeometry();
-starGeom.setAttribute("position", new THREE.BufferAttribute(starPos, 3));
-const stars = new THREE.Points(starGeom, new THREE.PointsMaterial({ color: 0xdbeafe, size: 1.2, sizeAttenuation: false, transparent: true, opacity: 0.72 }));
-stars.visible = false;
-scene.add(stars);
-
-// PMREM Environment Baker (reflects the REAL Sky & horizon on Bitexco's curved glass!)
-const pmrem = new THREE.PMREMGenerator(renderer);
-let currentEnvRT = null;
-const envScene = new THREE.Scene();
-const envSky = new Sky();
-envSky.scale.setScalar(100);
-envScene.add(envSky);
-
-function bakeEnvironment(mood) {
-  const sunVec = new THREE.Vector3();
-  const phi = THREE.MathUtils.degToRad(90 - mood.elevation);
-  const theta = THREE.MathUtils.degToRad(mood.azimuth);
-  sunVec.setFromSphericalCoords(1, phi, theta);
-
-  if (mood.skyMode === "physical") {
-    sky.visible = true;
-    nightSkyMesh.visible = false;
-    stars.visible = false;
-    const u = sky.material.uniforms;
-    u.turbidity.value = mood.turbidity;
-    u.rayleigh.value = mood.rayleigh;
-    u.mieCoefficient.value = mood.mieCoefficient;
-    u.mieDirectionalG.value = mood.mieDirectionalG;
-    u.sunPosition.value.copy(sunVec);
-
-    const eu = envSky.material.uniforms;
-    eu.turbidity.value = mood.turbidity;
-    eu.rayleigh.value = mood.rayleigh;
-    eu.mieCoefficient.value = mood.mieCoefficient;
-    eu.mieDirectionalG.value = mood.mieDirectionalG;
-    eu.sunPosition.value.copy(sunVec);
-    if (currentEnvRT) currentEnvRT.dispose();
-    currentEnvRT = pmrem.fromScene(envScene, 0.02);
-    scene.environment = currentEnvRT.texture;
-  } else {
-    sky.visible = false;
-    nightSkyMesh.visible = true;
-    stars.visible = true;
-    const eu = envSky.material.uniforms;
-    eu.turbidity.value = 10;
-    eu.rayleigh.value = 0.25;
-    eu.mieCoefficient.value = 0.002;
-    eu.sunPosition.value.set(0, -0.08, -1).normalize();
-    if (currentEnvRT) currentEnvRT.dispose();
-    currentEnvRT = pmrem.fromScene(envScene, 0.04);
-    scene.environment = currentEnvRT.texture;
-  }
-  return sunVec;
-}
-
-// Camera & OrbitControls
-const camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.5, 650);
+// ---- Camera ----
+const camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 1, 700);
 const controls = new OrbitControls(camera, canvas);
 controls.enableDamping = true;
-controls.dampingFactor = 0.07;
 controls.maxPolarAngle = Math.PI * 0.488;
 controls.minDistance = 12;
 controls.maxDistance = 195;
-
-// Post-Processing Pipeline (Subtle ArchViz HDR Bloom + ACES Output)
-const composer = new EffectComposer(renderer);
-const renderPass = new RenderPass(scene, camera);
-const bloomPass = new UnrealBloomPass(
-  new THREE.Vector2(window.innerWidth, window.innerHeight),
-  MOODS.day.bloomStrength,
-  MOODS.day.bloomRadius,
-  MOODS.day.bloomThreshold
-);
-const outputPass = new OutputPass();
-composer.addPass(renderPass);
-composer.addPass(bloomPass);
-composer.addPass(outputPass);
 
 const EXT_PRESETS = {
   "3D":  { pos: [74, 48, 108], target: [8, 30, 0] },
@@ -170,24 +49,38 @@ const INT52_PRESETS = {
   "top": { pos: [6.6, 50, 9], target: [6.6, 0, 1.4], span: 48 },
 };
 
-// Lights
-const hemiLight = new THREE.HemisphereLight(MOODS.day.hemiSky, MOODS.day.hemiGround, MOODS.day.hemiIntensity);
+// ---- Light ----
+const hemiLight = new THREE.HemisphereLight();
 scene.add(hemiLight);
-const ambientLight = new THREE.AmbientLight(0xffffff, MOODS.day.ambientIntensity);
-scene.add(ambientLight);
-const sunLight = new THREE.DirectionalLight(MOODS.day.sunColor, MOODS.day.sunIntensity);
+const sunLight = new THREE.DirectionalLight();
 sunLight.castShadow = true;
-sunLight.shadow.mapSize.set(2048, 2048);
-sunLight.shadow.camera.near = 10;
-sunLight.shadow.camera.far = 280;
-const sd = 86;
-sunLight.shadow.camera.left = -sd;
-sunLight.shadow.camera.right = sd;
-sunLight.shadow.camera.top = sd;
-sunLight.shadow.camera.bottom = -sd;
-sunLight.shadow.bias = -0.0005;
-sunLight.shadow.normalBias = 0.04;
-scene.add(sunLight);
+scene.add(sunLight, sunLight.target);
+const pipeline = createPipeline(renderer, scene, camera, sunLight);
+
+// Points the sun light and stretches its shadow map over exactly this box, so no part of the map is wasted
+const lightSpace = new THREE.Matrix4(), corner = new THREE.Vector3();
+function aimSun(direction, box) {
+  const { position, target, shadow } = sunLight;
+  box.getCenter(target.position);
+  position.copy(target.position).addScaledVector(direction, 200);
+  lightSpace.lookAt(position, target.position, sunLight.up).setPosition(position).invert();
+  const bounds = new THREE.Box3();
+  for (let i = 0; i < 8; i++) {
+    corner.set(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z);
+    bounds.expandByPoint(corner.applyMatrix4(lightSpace));
+  }
+  const { min, max } = bounds;
+  Object.assign(shadow.camera, { left: min.x, right: max.x, bottom: min.y, top: max.y, near: Math.max(1, -max.z - 5), far: -min.z + 5 });
+  shadow.camera.updateProjectionMatrix();
+  const texel = Math.max(max.x - min.x, max.y - min.y) / shadow.mapSize.x;
+  shadow.bias = -0.00015;
+  shadow.normalBias = texel * 1.6;
+}
+const box3 = (x0, y0, z0, x1, y1, z1) => new THREE.Box3(new THREE.Vector3(x0, y0, z0), new THREE.Vector3(x1, y1, z1));
+const SHADOW_CITY = box3(-86, 0, -86, 86, 58, 70);
+const SHADOW_FLOOR = box3(-15.5, -0.5, -10.5, 15.5, 3.2, 10.5);
+const SHADOW_FLOOR_52 = box3(-15.5, -0.5, -10.5, 28.5, 4.5, 10.5);
+const ROOM_LIGHT = sunDirection({ elevation: 54, azimuth: 38 }); // from the front right, over the shoulder of the viewer
 
 // ---- Scene Groups ----
 const exteriorGroup = new THREE.Group();
@@ -209,7 +102,7 @@ const state = {
   showLabels: true,
   showGrid: false,
   autoOrbit: false,
-  camLerp: null,
+  camLerp: null, // { pos, target } the camera is gliding to
 };
 
 function getPresets(viewMode, floorId) {
@@ -248,38 +141,35 @@ function moveCameraTo(presetName = "3D", instant = false) {
 
 function applyMood(moodKey) {
   state.mood = moodKey;
-  const m = MOODS[moodKey];
-  const sunVec = bakeEnvironment(m);
+  const m = MOODS[moodKey], inside = state.viewMode === "interior", room = m.interior;
+  const { bloom } = pipeline;
 
-  sunLight.position.copy(sunVec).multiplyScalar(140);
-  if (sunLight.position.y < 18) sunLight.position.y = Math.max(24, sunLight.position.y);
-  sunLight.color.setHex(m.sunColor);
-  sunLight.intensity = state.viewMode === "interior" ? m.interiorSunIntensity : m.sunIntensity;
+  const reflections = sky.outdoor(moodKey, m); // before sky.show, because baking uses the same dome
+  scene.environment = inside ? sky.indoor() : reflections;
+  scene.environmentIntensity = inside ? room.reflections : m.reflections;
+  bitexco.setReflections(reflections);
 
-  hemiLight.color.setHex(m.hemiSky);
-  hemiLight.groundColor.setHex(m.hemiGround);
-  hemiLight.intensity = state.viewMode === "interior" ? m.interiorFillIntensity : m.hemiIntensity;
-  ambientLight.intensity = m.ambientIntensity;
+  const colors = inside ? { ...room.room, fall: [0, -0.55] } : m.sky;
+  sky.show(colors, sunDirection(m));
+  scene.fog.color.setHex(colors.horizon);
+  [scene.fog.near, scene.fog.far] = inside ? [900, 1000] : m.fog;
 
-  scene.fog.color.setHex(m.fogColor);
-  bloomPass.radius = m.bloomRadius;
-  if (state.viewMode === "interior") {
-    sky.visible = false;
-    nightSkyMesh.visible = false;
-    stars.visible = false;
-    scene.background = new THREE.Color(m.interiorBg);
-    scene.fog.density = 0.0;
-    renderer.toneMappingExposure = m.interiorExposure;
-    bloomPass.strength = 0.14;
-    bloomPass.threshold = 1.15;
-  } else {
-    scene.background = null;
-    scene.fog.density = m.fogDensity;
-    renderer.toneMappingExposure = m.exposure;
-    bloomPass.strength = m.bloomStrength;
-    bloomPass.threshold = m.bloomThreshold;
-  }
+  if (inside) aimSun(ROOM_LIGHT, state.currentFloor === 52 ? SHADOW_FLOOR_52 : SHADOW_FLOOR);
+  else aimSun(sunDirection({ ...m, elevation: Math.max(m.elevation, 14) }), SHADOW_CITY);
+  sunLight.shadow.radius = inside ? 2.2 : 1.4;
+  sunLight.color.setHex(inside ? room.sunColor : m.sunColor);
+  sunLight.intensity = inside ? room.sun : m.sunIntensity;
+  hemiLight.color.setHex(inside ? 0xffffff : m.hemiSky);
+  hemiLight.groundColor.setHex(inside ? 0x9a938a : m.hemiGround);
+  hemiLight.intensity = inside ? room.fill : m.hemiIntensity;
 
+  renderer.toneMappingExposure = inside ? room.exposure : m.exposure;
+  bloom.strength = inside ? 0.1 : m.bloomStrength;
+  bloom.threshold = inside ? 1.25 : m.bloomThreshold;
+  bloom.radius = m.bloomRadius;
+  pipeline.setOcclusion(inside ? 0.75 : 2.6, inside ? 1.5 : 1.25);
+
+  interiors.setLamp(room.lamp);
   bitexco.setMood(m);
   city.setMood(m);
 
@@ -382,7 +272,6 @@ function updateHUD() {
   btnPause.classList.toggle("active", state.paused);
   btnPause.textContent = state.paused ? "Chạy cảnh" : "Dừng cảnh";
 
-  // Keep sky visible behind interiors (no pitch-black empty void!)
   applyMood(state.mood);
 
   if (isExt) {
@@ -422,6 +311,8 @@ function updateHUD() {
 function refreshExteriorInfo() {
   if (state.viewMode !== "exterior") return;
   const st = city.getTrafficState();
+  if (st.south === shownTraffic && infoContent.querySelector(".info-val.red, .info-val.green, .info-val.yellow")) return;
+  shownTraffic = st.south;
   const tlText = st.south === "green" ? "Đèn Xanh" : st.south === "yellow" ? "Đèn Vàng" : "Đèn Đỏ";
   infoContent.innerHTML = `
     <div class="info-row"><span class="info-lbl">Quy mô tháp</span><span class="info-val">68 tầng nổi, 3 tầng hầm</span></div>
@@ -434,6 +325,7 @@ function refreshExteriorInfo() {
   `;
 }
 
+let shownTraffic = ""; // the card is only touched when the traffic light changes
 let roomLabelEls = [];
 function rebuildRoomLabelDOM(fObj) {
   roomLabelsLayer.innerHTML = "";
@@ -442,7 +334,7 @@ function rebuildRoomLabelDOM(fObj) {
     el.className = `room-label${lbl.restricted ? " restricted" : ""}`;
     el.textContent = lbl.text;
     roomLabelsLayer.appendChild(el);
-    return { el, pos: new THREE.Vector3(...lbl.pos) };
+    return { el, pos: new THREE.Vector3(...lbl.pos), shown: true, goal: false };
   });
 }
 
@@ -452,6 +344,7 @@ function enterExterior(instant = false) {
   exteriorGroup.visible = true;
   simulation.leaveFloor();
   interiors.close();
+  pipeline.settle();
   controls.minDistance = 14;
   controls.maxDistance = 195;
   moveCameraTo("3D", instant);
@@ -471,6 +364,7 @@ function enterFloor(floorId) {
   lastFloor.set(layout.id, floorId);
   bitexco.setHighlight(null);
   exteriorGroup.visible = false;
+  pipeline.settle();
   const floor = interiors.open(floorId);
   floor.setGridVisible(state.showGrid);
   simulation.enterFloor(floor);
@@ -571,6 +465,7 @@ canvas.addEventListener("pointermove", (e) => {
   document.querySelectorAll(".layout-row").forEach((row) => row.classList.remove("hovered"));
 });
 
+canvas.addEventListener("wheel", () => { state.camLerp = null; }, { passive: true });
 canvas.addEventListener("pointerdown", (e) => {
   state.camLerp = null;
   downPos = { x: e.clientX, y: e.clientY };
@@ -587,34 +482,68 @@ canvas.addEventListener("pointerup", (e) => {
 });
 
 window.addEventListener("resize", () => {
-  const w = window.innerWidth, h = window.innerHeight;
-  camera.aspect = w / h;
+  camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
-  renderer.setSize(w, h);
-  composer.setSize(w, h);
-  bloomPass.setSize(w, h);
+  pipeline.resize();
 });
 
-// ---- Launch ----
-moveCameraTo("3D", true);
-updateHUD();
-setTimeout(() => document.getElementById("loading").classList.add("done"), 350);
+// ---- Camera flight ----
+// Critically damped springs on direction, distance and target: the camera speeds up and slows down gently, and a new
+// destination on the way does not make it jerk
+const flight = { speed: new Float64Array(6), here: new THREE.Spherical(), there: new THREE.Spherical(), offset: new THREE.Vector3() };
+function spring(i, value, goal, dt, time = 0.27) {
+  const w = 2 / time, x = w * dt, k = 1 / (1 + x + 0.48 * x * x + 0.235 * x * x * x);
+  const gap = value - goal, step = (flight.speed[i] + w * gap) * dt;
+  flight.speed[i] = (flight.speed[i] - w * step) * k;
+  return goal + (gap + step) * k;
+}
+function fly(dt) {
+  if (!state.camLerp) { flight.speed.fill(0); return; }
+  const { pos, target } = state.camLerp, { here, there, offset } = flight, at = controls.target;
+  here.setFromVector3(offset.subVectors(camera.position, at));
+  there.setFromVector3(offset.subVectors(pos, target));
+  const turn = Math.atan2(Math.sin(there.theta - here.theta), Math.cos(there.theta - here.theta));
+  const left = Math.abs(turn) + Math.abs(there.phi - here.phi) + Math.abs(Math.log(there.radius / here.radius)) + at.distanceTo(target) * 0.02;
+  here.theta = spring(0, here.theta, here.theta + turn, dt);
+  here.phi = spring(1, here.phi, there.phi, dt);
+  here.radius = Math.exp(spring(2, Math.log(here.radius), Math.log(there.radius), dt));
+  at.set(spring(3, at.x, target.x, dt), spring(4, at.y, target.y, dt), spring(5, at.z, target.z, dt));
+  camera.position.setFromSpherical(here.makeSafe()).add(at);
+  if (left < 0.0008) state.camLerp = null;
+}
 
-// ---- Render Loop ----
+// ---- Frame loop ----
 let lastTime = performance.now();
 let simTime = 0;
 let infoTick = 0;
 const tmpProj = new THREE.Vector3();
 
+function placeLabels() {
+  const goal = simulation.goalPosition(), w = window.innerWidth / 2, h = window.innerHeight / 2;
+  for (const item of roomLabelEls) {
+    tmpProj.copy(item.pos);
+    // Lift the label of the goal room clear of the goal pin
+    const isGoal = !!goal && Math.hypot(goal[0] - item.pos.x, goal[1] - item.pos.z) < 2.4;
+    if (isGoal) tmpProj.y = Math.max(tmpProj.y, 3.4);
+    if (isGoal !== item.goal) item.el.classList.toggle("goal", (item.goal = isGoal));
+    tmpProj.project(camera);
+    const shown = tmpProj.z <= 1;
+    if (shown !== item.shown) item.el.style.visibility = (item.shown = shown) ? "" : "hidden";
+    if (shown) item.el.style.transform = `translate(-50%, -50%) translate3d(${(w + tmpProj.x * w).toFixed(1)}px, ${(h - tmpProj.y * h).toFixed(1)}px, 0)`;
+  }
+}
+
 function animate(now) {
   requestAnimationFrame(animate);
-  const dt = Math.min(0.05, (now - lastTime) / 1000);
+  const passed = now - lastTime, dt = Math.min(0.05, Math.max(0, passed / 1000));
   lastTime = now;
+  pipeline.watch(passed);
 
   if (!state.paused) {
     simTime += dt;
+    sky.update(dt);
     if (state.viewMode === "exterior") {
-      bitexco.update(simTime, MOODS[state.mood]);
+      bitexco.update(simTime, MOODS[state.mood], dt);
       city.update(dt, simTime);
       infoTick += dt;
       if (infoTick > 0.5) { infoTick = 0; refreshExteriorInfo(); }
@@ -622,41 +551,54 @@ function animate(now) {
       interiors.active.update(dt, simTime);
     }
   }
-
   if (state.viewMode === "interior") simulation.update(dt);
 
-  if (state.camLerp) {
-    const k = 1 - Math.exp(-dt * 6.5);
-    camera.position.lerp(state.camLerp.pos, k);
-    controls.target.lerp(state.camLerp.target, k);
-    if (camera.position.distanceTo(state.camLerp.pos) < 0.08) state.camLerp = null;
-  }
-
+  fly(dt);
+  controls.dampingFactor = 1 - Math.exp(-dt * 5.5); // the same glide at 60 and at 165 frames a second
   controls.autoRotate = state.autoOrbit;
   controls.autoRotateSpeed = 0.85;
-  controls.update();
+  controls.update(dt);
+  camera.updateMatrixWorld();
+  if (state.viewMode === "interior" && state.showLabels) placeLabels();
 
-  if (state.viewMode === "interior" && state.showLabels) {
-    const goal = simulation.goalPosition();
-    for (const item of roomLabelEls) {
-      tmpProj.copy(item.pos);
-      // Lift the label of the goal room clear of the goal pin
-      const isGoal = !!goal && Math.hypot(goal[0] - item.pos.x, goal[1] - item.pos.z) < 2.4;
-      if (isGoal) tmpProj.y = Math.max(tmpProj.y, 3.4);
-      item.el.classList.toggle("goal", isGoal);
-      tmpProj.project(camera);
-      if (tmpProj.z > 1) {
-        item.el.style.display = "none";
-      } else {
-        item.el.style.display = "block";
-        item.el.style.left = `${(tmpProj.x * 0.5 + 0.5) * window.innerWidth}px`;
-        item.el.style.top = `${(-tmpProj.y * 0.5 + 0.5) * window.innerHeight}px`;
-      }
-    }
-  }
-
-  composer.render();
+  pipeline.render();
 }
 
-window.__bitexcoApp = { enterExterior, enterFloor, applyMood, state, moveCameraTo };
-requestAnimationFrame(animate);
+// ---- Launch ----
+// Everything is built, sent to the graphics card and drawn once behind the loading screen. Later on no floor has to
+// be built while the user is watching, which used to stop the animation for up to 0.7 seconds.
+const pause = () => new Promise((resolve) => { const { port1, port2 } = new MessageChannel(); port1.onmessage = resolve; port2.postMessage(0); });
+async function launch() {
+  const text = document.querySelector(".loading-sub"), bar = document.getElementById("loading-bar");
+  const small = new THREE.WebGLRenderTarget(32, 32, { type: THREE.HalfFloatType, samples: 4 });
+  const drawOnce = () => { renderer.setRenderTarget(small); renderer.render(scene, camera); renderer.setRenderTarget(null); };
+  const progress = async (k, message) => { bar.style.transform = `scaleX(${k})`; text.textContent = message; await pause(); };
+
+  pipeline.resize();
+  await progress(0.04, "Đang dựng tòa tháp và thành phố");
+  for (const key of Object.keys(MOODS)) sky.outdoor(key, MOODS[key]);
+  moveCameraTo("3D", true);
+  applyMood("day");
+  drawOnce();
+  exteriorGroup.visible = false;
+  state.viewMode = "interior";
+  for (const [i, layout] of LAYOUTS.entries()) {
+    await progress(0.1 + 0.88 * i / LAYOUTS.length, `Đang dựng nội thất: ${layout.name}`);
+    const floor = floorsOf(layout)[0];
+    state.currentFloor = floor.id;
+    interiors.open(floor.id);
+    if (!i) applyMood("day");
+    interiors.active.group.traverse((o) => { o.userData.culled = o.frustumCulled; o.frustumCulled = false; });
+    drawOnce();
+    interiors.active.group.traverse((o) => { o.frustumCulled = o.userData.culled; });
+  }
+  small.dispose();
+  await progress(1, "Xong");
+  state.currentFloor = 1;
+  enterExterior(true);
+  lastTime = performance.now();
+  requestAnimationFrame(animate);
+  document.getElementById("loading").classList.add("done");
+}
+
+window.__bitexcoApp = { enterExterior, enterFloor, applyMood, state, moveCameraTo, pipeline, ready: launch() };

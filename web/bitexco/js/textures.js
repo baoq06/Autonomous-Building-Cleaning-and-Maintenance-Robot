@@ -1,230 +1,114 @@
-// High-resolution ArchViz Procedural PBR Texture Suite (100% offline)
-// Real-world muted color science with paired map, roughnessMap, bumpMap, and emissiveMap.
+// Every texture of the page is drawn here on canvases, nothing is downloaded.
+// The ones of the city are drawn to scale: one storey, like one unit of the scene, is a fixed number of pixels.
 
 import * as THREE from "three";
 
-function seededRandom(seed) {
+export function seededRandom(seed) {
   let s = seed >>> 0;
   return () => {
-    s = (s * 1664525 + 1013904223) >>> 0;
+    s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
     return s / 4294967296;
   };
 }
 
-function makeCanvas(w, h) {
+// scale > 1 gives a sharper picture from the same drawing
+function makeCanvas(w, h, scale = 1) {
   const c = document.createElement("canvas");
-  c.width = w;
-  c.height = h;
-  return [c, c.getContext("2d")];
+  c.width = w * scale;
+  c.height = h * scale;
+  const ctx = c.getContext("2d");
+  ctx.scale(scale, scale);
+  return [c, ctx];
 }
 
-function finalizeTexture(canvas, {
-  repeatX = 1,
-  repeatY = 1,
-  srgb = true,
-  wrap = THREE.RepeatWrapping,
-  anisotropy = 8,
-} = {}) {
+function finalizeTexture(canvas, { repeatX = 1, repeatY = 1, srgb = true, wrap = THREE.RepeatWrapping, anisotropy = 16 } = {}) {
   const tex = new THREE.CanvasTexture(canvas);
   tex.wrapS = wrap;
   tex.wrapT = wrap;
   tex.repeat.set(repeatX, repeatY);
   tex.anisotropy = anisotropy;
   if (srgb) tex.colorSpace = THREE.SRGBColorSpace;
-  tex.needsUpdate = true;
   return tex;
 }
 
-/**
- * Bitexco Financial Tower 68-story curtain-wall PBR pack:
- * - Deep oceanic steel-blue reflective glass with subtle blind/depth variation
- * - Ultra-crisp silver-anodized horizontal floor spandrels & vertical mullions
- * - Smoked-glass 6-story lower base with signature diagonal sweeping seam
- */
-export function createBitexcoFacadeTextures() {
-  const W = 1024;
-  const H = 2048;
-  const [cMap, ctx] = makeCanvas(W, H);
-  const [cRough, rCtx] = makeCanvas(W, H);
-  const [cEmis, eCtx] = makeCanvas(W, H);
-  const [cBump, bCtx] = makeCanvas(W, H);
-  const rand = seededRandom(24110098);
+const rgb = (r, g, b) => `rgb(${r | 0},${g | 0},${b | 0})`;
 
-  const floors = 68;
-  const cols = 48;
-  const fh = H / floors;
-  const cw = W / cols;
-
-  ctx.fillStyle = "#22374c";
-  ctx.fillRect(0, 0, W, H);
-  rCtx.fillStyle = "#181818";
-  rCtx.fillRect(0, 0, W, H);
-  eCtx.fillStyle = "#000000";
-  eCtx.fillRect(0, 0, W, H);
-  bCtx.fillStyle = "#787878";
-  bCtx.fillRect(0, 0, W, H);
-
-  for (let f = 0; f < floors; f++) {
-    const y = f * fh;
-    const floorFromBottom = floors - 1 - f;
-    const isMechanical = floorFromBottom === 34 || floorFromBottom === 51 || floorFromBottom === 65;
-    const floorLitProb = isMechanical ? 0.015 : (0.12 + rand() * 0.28);
-
-    // Subtle interior office ceiling glow band
-    for (let c = 0; c < cols; c++) {
-      const x = c * cw;
-      const u = c / cols;
-      const diagHeight = 5.4 + 3.2 * Math.sin(u * Math.PI * 2.0 + 0.65);
-      const isBaseDark = floorFromBottom < diagHeight;
-
-      const tone = rand();
-      const blindDrop = rand() < 0.28 ? (0.3 + rand() * 0.45) : 0.0;
-      let r, g, b;
-      if (isBaseDark) {
-        r = 22 + tone * 18;
-        g = 29 + tone * 21;
-        b = 39 + tone * 25;
-      } else if (isMechanical) {
-        r = 34 + tone * 14;
-        g = 44 + tone * 16;
-        b = 58 + tone * 18;
-      } else {
-        const alt = floorFromBottom / floors;
-        r = 32 + alt * 20 + tone * 28;
-        g = 52 + alt * 26 + tone * 32;
-        b = 74 + alt * 32 + tone * 38;
-      }
-
-      const grad = ctx.createLinearGradient(x, y, x, y + fh);
-      grad.addColorStop(0, `rgb(${r * 0.72 | 0},${g * 0.76 | 0},${b * 0.80 | 0})`);
-      grad.addColorStop(0.55, `rgb(${r | 0},${g | 0},${b | 0})`);
-      grad.addColorStop(1, `rgb(${r * 1.15 | 0},${g * 1.12 | 0},${b * 1.08 | 0})`);
-      ctx.fillStyle = grad;
-      ctx.fillRect(x, y, cw, fh);
-
-      // Realistic partial interior roller blind shade
-      if (blindDrop > 0 && !isBaseDark && !isMechanical) {
-        ctx.fillStyle = "rgba(182, 194, 208, 0.20)";
-        ctx.fillRect(x + 1, y + fh * 0.26, cw - 2, fh * 0.65 * blindDrop);
-      }
-
-      // Glossy low roughness for glass panels
-      const rv = isBaseDark ? 20 + rand() * 14 : 14 + rand() * 18;
-      rCtx.fillStyle = `rgb(${rv | 0},${rv | 0},${rv | 0})`;
-      rCtx.fillRect(x, y, cw, fh);
-
-      // Realistic clustered interior lighting (warm offices + neutral LEDs)
-      if (!isMechanical && rand() < floorLitProb) {
-        const warm = rand() < 0.76;
-        const bright = 0.42 + rand() * 0.58;
-        eCtx.fillStyle = warm
-          ? `rgb(${255 * bright | 0},${204 * bright | 0},${128 * bright | 0})`
-          : `rgb(${182 * bright | 0},${214 * bright | 0},${250 * bright | 0})`;
-        eCtx.fillRect(x + 2, y + fh * 0.28, cw - 4, fh * 0.56);
-      }
-
-      // Diagonal transition metallic seam at base
-      if (Math.abs(floorFromBottom - diagHeight) < 0.58) {
-        ctx.fillStyle = "rgba(196, 210, 224, 0.68)";
-        ctx.fillRect(x, y + fh - 3, cw, 3);
-        rCtx.fillStyle = "#5c5c5c";
-        rCtx.fillRect(x, y + fh - 3, cw, 3);
-      }
-    }
-
-    // Crisp dark slab spandrel + thin silver-anodized horizontal mullion
-    const spH = Math.max(3, fh * 0.26);
-    ctx.fillStyle = "rgba(18, 25, 34, 0.88)";
-    ctx.fillRect(0, y, W, spH);
-    ctx.fillStyle = "rgba(176, 192, 208, 0.42)";
-    ctx.fillRect(0, y + spH - 1.5, W, 1.5);
-
-    rCtx.fillStyle = "#969696";
-    rCtx.fillRect(0, y, W, spH);
-    bCtx.fillStyle = "#d8d8d8";
-    bCtx.fillRect(0, y, W, spH);
-    eCtx.fillStyle = "#000000";
-    eCtx.fillRect(0, y, W, spH + 1);
-  }
-
-  // Vertical mullions (thin glass joints + thicker primary fins)
-  for (let c = 0; c < cols; c++) {
-    const x = c * cw;
-    const major = c % 4 === 0;
-    ctx.fillStyle = major ? "rgba(148, 166, 184, 0.42)" : "rgba(22, 32, 44, 0.48)";
-    ctx.fillRect(x, 0, major ? 2.6 : 1.3, H);
-    rCtx.fillStyle = major ? "#6a6a6a" : "#9c9c9c";
-    rCtx.fillRect(x, 0, major ? 2.6 : 1.3, H);
-    bCtx.fillStyle = major ? "#e4e4e4" : "#aaaaaa";
-    bCtx.fillRect(x, 0, major ? 2.6 : 1.3, H);
-  }
-
-  return {
-    map: finalizeTexture(cMap),
-    roughnessMap: finalizeTexture(cRough, { srgb: false }),
-    emissiveMap: finalizeTexture(cEmis),
-    bumpMap: finalizeTexture(cBump, { srgb: false }),
-  };
+// Light of an office at night, seen from outside: ceiling lamps at the top, fading towards the floor
+const WARM = [255, 206, 136], WHITE = [214, 232, 255];
+function litWindow(ctx, x, y, w, h, [r, g, b], power) {
+  const grad = ctx.createLinearGradient(0, y, 0, y + h);
+  grad.addColorStop(0, rgb(r * power, g * power, b * power));
+  grad.addColorStop(0.3, rgb(r * power * 0.72, g * power * 0.7, b * power * 0.66));
+  grad.addColorStop(1, rgb(r * power * 0.3, g * power * 0.27, b * power * 0.22));
+  ctx.fillStyle = grad;
+  ctx.fillRect(x, y, w, h);
 }
 
 /**
- * Weathered concrete Helipad texture matching Bitexco T52
+ * Glass of the Bitexco tower, 64 panes around and 68 storeys high. The slabs and mullions in front of it are real
+ * geometry (bitexco.js). Every pane leans a little differently (normalMap), which breaks up the reflections like on
+ * a real curtain wall.
  */
-export function createHelipadTexture() {
-  const S = 1024;
-  const [c, ctx] = makeCanvas(S, S);
-  const cx = S / 2;
-  const cy = S / 2;
+export const FACADE_COLUMNS = 64;
+export function createBitexcoFacadeTextures(floors) {
+  const cols = FACADE_COLUMNS, cw = 32, fh = 60, W = cols * cw, H = floors * fh;
+  const [cMap, ctx] = makeCanvas(W, H);
+  const [cEmis, eCtx] = makeCanvas(W, H);
+  const rand = seededRandom(24110098);
+  eCtx.fillStyle = "#000000";
+  eCtx.fillRect(0, 0, W, H);
+  const tilt = new Uint8Array(cols * floors * 4);
 
-  const grad = ctx.createRadialGradient(cx, cy, 40, cx, cy, S * 0.5);
-  grad.addColorStop(0, "#d2d7dd");
-  grad.addColorStop(0.74, "#bec5ce");
-  grad.addColorStop(1, "#9aa3af");
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, S, S);
-
-  const rand = seededRandom(52);
-  for (let i = 0; i < 14000; i++) {
-    const x = rand() * S;
-    const y = rand() * S;
-    const a = rand() * 0.09;
-    ctx.fillStyle = rand() < 0.5 ? `rgba(38,44,54,${a})` : `rgba(245,248,252,${a})`;
-    ctx.fillRect(x, y, 2, 2);
+  for (let f = 0; f < floors; f++) {
+    const y = (floors - 1 - f) * fh, technical = [34, 51, 65, 66, 67].includes(f), lobby = f < 2;
+    const litShare = technical ? 0.04 : 0.2 + rand() * 0.45;
+    let run = 0, lit = null, power = 0;
+    for (let c = 0; c < cols; c++) {
+      const x = c * cw, tone = 0.9 + rand() * 0.2, dark = f < 5.4 + 3.2 * Math.sin(c / cols * Math.PI * 2 + 0.65);
+      let [r, g, b] = dark ? [70, 82, 96] : [112 + f * 0.25, 142 + f * 0.25, 172 + f * 0.25];
+      if (technical) [r, g, b] = [84, 96, 108];
+      const grad = ctx.createLinearGradient(0, y, 0, y + fh);
+      grad.addColorStop(0, rgb(r * tone * 0.8, g * tone * 0.82, b * tone * 0.86));
+      grad.addColorStop(0.5, rgb(r * tone, g * tone, b * tone));
+      grad.addColorStop(1, rgb(r * tone * 1.08, g * tone * 1.06, b * tone * 1.04));
+      ctx.fillStyle = grad;
+      ctx.fillRect(x, y, cw, fh);
+      if (technical) { // louvres
+        ctx.fillStyle = "rgba(20, 26, 34, 0.55)";
+        for (let k = 8; k < fh; k += 7) ctx.fillRect(x, y + k, cw, 3.4);
+      } else if (!dark && rand() < 0.24) { // roller blind
+        ctx.fillStyle = "rgba(206, 214, 222, 0.32)";
+        ctx.fillRect(x + 1, y + 8, cw - 2, fh * (0.2 + rand() * 0.5));
+      }
+      // Offices span several panes, so light comes in runs
+      if (run-- <= 0) {
+        run = 1 + Math.floor(rand() * 7);
+        lit = rand() < litShare ? (rand() < 0.62 ? WARM : WHITE) : null;
+        power = 0.45 + rand() * 0.55;
+      }
+      if (lobby) litWindow(eCtx, x, y, cw, fh, WARM, 0.95);
+      else if (lit) {
+        litWindow(eCtx, x + 1, y + 11, cw - 2, fh - 13, lit, power * (0.85 + rand() * 0.15));
+        eCtx.fillStyle = rgb(255 * power, 246 * power, 226 * power);
+        eCtx.fillRect(x + 8, y + 15, cw - 16, 2.4);
+        if (rand() < 0.5) { // desks and people in front of the light
+          eCtx.fillStyle = "rgba(0, 0, 0, 0.42)";
+          eCtx.fillRect(x + 2 + rand() * 8, y + fh - 19, 10 + rand() * 12, 17);
+        }
+      }
+      const i = (f * cols + c) * 4;
+      tilt[i] = 128 + (rand() - 0.5) * 7;
+      tilt[i + 1] = 128 + (rand() - 0.5) * 6;
+      tilt[i + 2] = tilt[i + 3] = 255;
+    }
   }
-
-  // Subtle tire landing scuff marks
-  ctx.fillStyle = "rgba(42, 46, 52, 0.09)";
-  ctx.beginPath();
-  ctx.ellipse(cx, cy, 180, 140, 0.2, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.strokeStyle = "#374151";
-  ctx.lineWidth = 22;
-  ctx.beginPath();
-  ctx.arc(cx, cy, S * 0.455, 0, Math.PI * 2);
-  ctx.stroke();
-
-  ctx.strokeStyle = "#d9a20b";
-  ctx.lineWidth = 28;
-  ctx.beginPath();
-  ctx.arc(cx, cy, S * 0.315, 0, Math.PI * 2);
-  ctx.stroke();
-
-  ctx.lineWidth = 10;
-  ctx.strokeStyle = "#5c4607";
-  const drawH = (strokeOnly) => {
-    ctx.beginPath();
-    ctx.rect(cx - 128, cy - 172, 62, 344);
-    ctx.rect(cx + 66, cy - 172, 62, 344);
-    ctx.rect(cx - 128, cy - 34, 256, 68);
-    if (strokeOnly) ctx.stroke();
-    else ctx.fill();
-  };
-  drawH(true);
-  ctx.fillStyle = "#eab308";
-  drawH(false);
-
-  return finalizeTexture(c, { wrap: THREE.ClampToEdgeWrapping });
+  const normalMap = new THREE.DataTexture(tilt, cols, floors);
+  normalMap.wrapS = THREE.RepeatWrapping;
+  normalMap.magFilter = THREE.NearestFilter;
+  normalMap.minFilter = THREE.LinearMipmapLinearFilter;
+  normalMap.generateMipmaps = true;
+  normalMap.needsUpdate = true;
+  return { map: finalizeTexture(cMap), emissiveMap: finalizeTexture(cEmis), normalMap };
 }
 
 export function createVietnamFlagTexture() {
@@ -248,214 +132,227 @@ export function createVietnamFlagTexture() {
 }
 
 /**
- * 5 Realistic Saigon architectural tower facade PBR packs
+ * Fronts of the city, BAYS x STOREYS windows to a tile and one window to a unit:
+ * 0 blue curtain wall, 1 bronze ribbon windows, 2 concrete grid, 3 silver fins, 4 flats and shophouses (white, so
+ * that the buildings can give it their own colour), 5 row of shops, one storey high.
  */
-export function createCityTowerTextures(variant = 0) {
-  const W = 512, H = 1024;
-  const [cMap, ctx] = makeCanvas(W, H);
-  const [cRough, rCtx] = makeCanvas(W, H);
-  const [cEmis, eCtx] = makeCanvas(W, H);
-  const rand = seededRandom(1400 + variant * 211);
+export const BAYS = 16, STOREYS = 24;
+const SHOPS = ["CÀ PHÊ", "PHỞ 24H", "BÁNH MÌ", "NHÀ THUỐC", "SIÊU THỊ", "KHÁCH SẠN", "TRÀ SỮA", "NGÂN HÀNG", "HOA TƯƠI", "SÁCH", "THỜI TRANG", "CƠM TẤM", "ĐIỆN MÁY", "SPA", "QUÁN NHẬU", "TIỆM VÀNG"];
 
-  const palettes = [
-    { wall: "#2e3742", glass: "#243b52", mullion: "#1e2630", rows: 24, cols: 12 }, // Blue-grey curtain wall
-    { wall: "#524b45", glass: "#3a3634", mullion: "#2e2926", rows: 20, cols: 10 }, // Warm bronze tower
-    { wall: "#9d9a94", glass: "#283948", mullion: "#6d6a64", rows: 18, cols: 8  }, // Travertine concrete + dark glass
-    { wall: "#707a84", glass: "#2b4d5c", mullion: "#4d555e", rows: 22, cols: 11 }, // Silver aluminum + teal glass
-    { wall: "#343942", glass: "#1e2d3c", mullion: "#22272f", rows: 16, cols: 8  }, // Charcoal modern residential
-  ];
-  const pal = palettes[variant % palettes.length];
-  ctx.fillStyle = pal.wall;
+export function createCityFront(style) {
+  const px = 64, storeys = style === 5 ? 1 : STOREYS, W = BAYS * px, H = storeys * px;
+  const [cMap, ctx] = makeCanvas(W, H, style === 5 ? 2 : 1), [cEmis, eCtx] = makeCanvas(W, H, style === 5 ? 2 : 1), [cSurf, sCtx] = makeCanvas(W, H, 0.5);
+  const rand = seededRandom(1400 + style * 211);
+  const wall = ["#51606e", "#6e5d4d", "#c9c4b8", "#aeb7bf", "#f4f1ea", "#8b8f94"][style];
+  ctx.fillStyle = wall;
   ctx.fillRect(0, 0, W, H);
-  rCtx.fillStyle = "#b8b8b8";
-  rCtx.fillRect(0, 0, W, H);
   eCtx.fillStyle = "#000000";
   eCtx.fillRect(0, 0, W, H);
+  sCtx.fillStyle = "rgb(0, 205, 0)"; // green: roughness, blue: metalness
+  sCtx.fillRect(0, 0, W, H);
+  // One pane of glass with its reflection of the sky, its shine and perhaps a light behind it
+  const pane = (x, y, w, h, [r, g, b], light, metal = 170) => {
+    const k = 0.82 + rand() * 0.36, grad = ctx.createLinearGradient(0, y, 0, y + h);
+    grad.addColorStop(0, rgb(r * k * 1.15, g * k * 1.12, b * k * 1.1));
+    grad.addColorStop(1, rgb(r * k * 0.78, g * k * 0.8, b * k * 0.84));
+    ctx.fillStyle = grad;
+    ctx.fillRect(x, y, w, h);
+    sCtx.fillStyle = `rgb(0, 34, ${metal})`;
+    sCtx.fillRect(x, y, w, h);
+    if (light) litWindow(eCtx, x, y, w, h, light[0], light[1]);
+  };
 
-  const rh = H / pal.rows, cw = W / pal.cols;
-  for (let r = 0; r < pal.rows; r++) {
-    const litProb = 0.14 + rand() * 0.24;
-    for (let c = 0; c < pal.cols; c++) {
-      const x = c * cw + 3;
-      const y = r * rh + 6;
-      const w = cw - 6;
-      const h = rh - 10;
-      ctx.fillStyle = pal.glass;
-      ctx.fillRect(x, y, w, h);
-      // subtle tonal variation
-      const shade = rand() * 0.16;
-      ctx.fillStyle = rand() < 0.5 ? `rgba(210,226,245,${shade})` : `rgba(8,14,22,${shade * 0.8})`;
-      ctx.fillRect(x, y, w, h);
-      // Glossy glass roughness
-      rCtx.fillStyle = "#262626";
-      rCtx.fillRect(x, y, w, h);
-      // Night windows
-      if (rand() < litProb) {
-        const warm = rand() < 0.72;
-        const b = 0.45 + rand() * 0.55;
-        eCtx.fillStyle = warm
-          ? `rgb(${255 * b | 0},${198 * b | 0},${122 * b | 0})`
-          : `rgb(${176 * b | 0},${210 * b | 0},${248 * b | 0})`;
-        eCtx.fillRect(x + 2, y + 2, w - 4, h - 4);
+  if (style === 5) {
+    for (let c = 0; c < BAYS; c++) {
+      const x = c * px, color = `hsl(${[8, 28, 145, 205, 350, 190, 45, 260][Math.floor(rand() * 8)]}, ${45 + rand() * 25}%, ${34 + rand() * 16}%)`;
+      ctx.fillStyle = "#3a3d42";
+      ctx.fillRect(x, 0, px, px);
+      pane(x + 4, 24, px - 8, px - 24, [96, 104, 108], [WARM, 0.75 + rand() * 0.25], 60);
+      ctx.fillStyle = eCtx.fillStyle = "rgba(20, 16, 12, 0.6)"; // goods, door
+      for (let k = 0; k < 6; k++) { const w = 4 + rand() * 9, h = 6 + rand() * 16, gx = x + 5 + rand() * (px - 20); ctx.fillRect(gx, px - h, w, h); eCtx.fillRect(gx, px - h, w, h); }
+      ctx.fillStyle = "#23262b"; ctx.fillRect(x + px * 0.62, 24, 1.5, 40); ctx.fillRect(x + 4, 24, px - 8, 1.5);
+      ctx.fillStyle = color; ctx.fillRect(x + 1, 4, px - 2, 15);
+      eCtx.fillStyle = color; eCtx.globalAlpha = 0.8; eCtx.fillRect(x + 1, 4, px - 2, 15); eCtx.globalAlpha = 1;
+      for (const target of [ctx, eCtx]) {
+        target.fillStyle = "#fffaf0";
+        target.font = '700 9.5px "Segoe UI", sans-serif';
+        target.textAlign = "center"; target.textBaseline = "middle";
+        target.fillText(SHOPS[c], x + px / 2, 12.2, px - 8);
+      }
+      for (let k = 0; k < 8; k++) { ctx.fillStyle = k % 2 ? "#f2efe8" : color; ctx.fillRect(x + 2 + k * 7.5, 19, 7.5, 6); } // awning
+    }
+  } else for (let r = 0; r < STOREYS; r++) {
+    const y = r * px;
+    let run = 0, light = null;
+    for (let c = 0; c < BAYS; c++) {
+      const x = c * px;
+      if (run-- <= 0) { run = style === 4 ? 0 : Math.floor(rand() * 4); light = rand() < (style === 4 ? 0.34 : 0.3) ? [rand() < 0.68 ? WARM : WHITE, 0.4 + rand() * 0.6] : null; }
+      if (style === 0) {
+        pane(x + 1.5, y + 12, px - 3, px - 13, [92, 128, 158], light);
+        ctx.fillStyle = "#6f8496"; ctx.fillRect(x, y + 1, px, 10);
+        ctx.fillStyle = "#39444f"; ctx.fillRect(x + 31, y + 12, 1.6, px - 13);
+      } else if (style === 1) {
+        pane(x, y + 20, px, px - 30, [104, 96, 88], light);
+        ctx.fillStyle = "#8a7258"; ctx.fillRect(x, y + 17, px, 3); ctx.fillRect(x, y + px - 10, px, 2.5);
+        ctx.fillStyle = "#41362c"; ctx.fillRect(x, y + 20, 2, px - 30); ctx.fillRect(x + 32, y + 20, 1.4, px - 30);
+      } else if (style === 2) {
+        pane(x + 11, y + 15, px - 22, px - 27, [74, 92, 108], light, 120);
+        ctx.fillStyle = "rgba(60, 54, 46, 0.5)"; ctx.fillRect(x + 11, y + 15, px - 22, 5); ctx.fillRect(x + 11, y + 15, 3.5, px - 27);
+        ctx.fillStyle = "#dcd8ce"; ctx.fillRect(x + 8, y + px - 13, px - 16, 4);
+        ctx.fillStyle = "rgba(90, 84, 74, 0.35)"; ctx.fillRect(x, y, px, 1.6); ctx.fillRect(x, y, 1.6, px);
+      } else if (style === 3) {
+        pane(x + 7, y + 9, px - 14, px - 10, [84, 126, 136], light);
+        ctx.fillStyle = "#d5dce1"; ctx.fillRect(x, y, 6, px); ctx.fillStyle = "#87929b"; ctx.fillRect(x + 6, y, 1.6, px);
+        ctx.fillStyle = "#93a0a9"; ctx.fillRect(x + 7, y + 3, px - 14, 5);
+      } else {
+        const door = rand() < 0.45, w = door ? 34 : 28, h = door ? 42 : 27, wx = x + (px - w) / 2, wy = y + (door ? 15 : 17);
+        ctx.fillStyle = "#ffffff"; ctx.fillRect(wx - 3, wy - 3, w + 6, h + 6);
+        pane(wx, wy, w, h, [86, 98, 106], light, 60);
+        ctx.fillStyle = ["#7f9d8f", "#8a6a4d", "#e9e6df", "#5d7f97"][Math.floor(rand() * 4)]; // shutters
+        if (rand() < 0.6) { ctx.fillRect(wx - 1, wy, 8, h); ctx.fillRect(wx + w - 7, wy, 8, h); }
+        ctx.fillStyle = "#e6e2d8"; ctx.fillRect(wx + w / 2 - 1, wy, 2, h);
+        ctx.fillStyle = "rgba(120, 112, 98, 0.45)"; ctx.fillRect(x, y + px - 3, px, 3);
+        if (door) { // balcony
+          ctx.fillStyle = "rgba(90, 86, 80, 0.5)"; ctx.fillRect(x + 5, y + px - 7, px - 10, 5);
+          ctx.fillStyle = "#4b4f54"; for (let k = 0; k < 13; k++) ctx.fillRect(x + 6 + k * 4.3, y + px - 23, 1.1, 17); ctx.fillRect(x + 5, y + px - 24, px - 10, 1.8);
+        } else if (rand() < 0.5) { ctx.fillStyle = "#d9dcdd"; ctx.fillRect(x + 4, y + 47, 13, 9); ctx.fillStyle = "#8b9094"; ctx.beginPath(); ctx.arc(x + 9, y + 51.5, 3.2, 0, 7); ctx.fill(); }
       }
     }
-    ctx.fillStyle = pal.mullion;
-    ctx.fillRect(0, r * rh, W, 3.5);
-  }
-  return {
-    map: finalizeTexture(cMap),
-    roughnessMap: finalizeTexture(cRough, { srgb: false }),
-    emissiveMap: finalizeTexture(cEmis),
-  };
-}
-
-export function createAsphaltTextures() {
-  const S = 512;
-  const [cMap, ctx] = makeCanvas(S, S);
-  const [cRough, rCtx] = makeCanvas(S, S);
-  const [cBump, bCtx] = makeCanvas(S, S);
-  const rand = seededRandom(777);
-
-  ctx.fillStyle = "#252930";
-  ctx.fillRect(0, 0, S, S);
-  rCtx.fillStyle = "#c8c8c8";
-  rCtx.fillRect(0, 0, S, S);
-  bCtx.fillStyle = "#808080";
-  bCtx.fillRect(0, 0, S, S);
-
-  for (let i = 0; i < 32000; i++) {
-    const x = rand() * S;
-    const y = rand() * S;
-    const v = 26 + (rand() * 26 | 0);
-    ctx.fillStyle = `rgba(${v},${v + 1},${v + 4},0.55)`;
-    ctx.fillRect(x, y, 2, 2);
-    const bv = 95 + (rand() * 68 | 0);
-    bCtx.fillStyle = `rgb(${bv},${bv},${bv})`;
-    bCtx.fillRect(x, y, 2, 2);
-  }
-
-  // Subtle weathered tire tracks (smoother roughness)
-  rCtx.fillStyle = "rgba(130, 130, 130, 0.35)";
-  rCtx.fillRect(88, 0, 56, S);
-  rCtx.fillRect(368, 0, 56, S);
-
-  return {
-    map: finalizeTexture(cMap, { repeatX: 10, repeatY: 10 }),
-    roughnessMap: finalizeTexture(cRough, { srgb: false, repeatX: 10, repeatY: 10 }),
-    bumpMap: finalizeTexture(cBump, { srgb: false, repeatX: 10, repeatY: 10 }),
-  };
-}
-
-export function createGranitePlazaTextures() {
-  const S = 512;
-  const [cMap, ctx] = makeCanvas(S, S);
-  const [cRough, rCtx] = makeCanvas(S, S);
-  const [cBump, bCtx] = makeCanvas(S, S);
-  const rand = seededRandom(333);
-
-  ctx.fillStyle = "#9da2a8";
-  ctx.fillRect(0, 0, S, S);
-  rCtx.fillStyle = "#a8a8a8";
-  rCtx.fillRect(0, 0, S, S);
-  bCtx.fillStyle = "#888888";
-  bCtx.fillRect(0, 0, S, S);
-
-  const tile = 64;
-  for (let y = 0; y < S; y += tile) {
-    for (let x = 0; x < S; x += tile) {
-      const shade = 148 + (rand() * 26 | 0);
-      const warm = (rand() * 8 - 4) | 0;
-      ctx.fillStyle = `rgb(${shade + warm},${shade + 1},${shade + 3})`;
-      ctx.fillRect(x + 2, y + 2, tile - 4, tile - 4);
-      const rv = 135 + (rand() * 48 | 0);
-      rCtx.fillStyle = `rgb(${rv},${rv},${rv})`;
-      rCtx.fillRect(x + 2, y + 2, tile - 4, tile - 4);
-      // subtle speckles
-      for (let i = 0; i < 45; i++) {
-        const sx = x + 2 + rand() * (tile - 4);
-        const sy = y + 2 + rand() * (tile - 4);
-        ctx.fillStyle = rand() < 0.5 ? "rgba(50,55,64,0.14)" : "rgba(235,238,242,0.16)";
-        ctx.fillRect(sx, sy, 2, 2);
-      }
-      // Grout joints
-      bCtx.fillStyle = "#484848";
-      bCtx.fillRect(x, y, tile, 2);
-      bCtx.fillRect(x, y, 2, tile);
+    if (style === 4) { // rain marks
+      ctx.fillStyle = "rgba(96, 88, 74, 0.05)";
+      for (let k = 0; k < 10; k++) ctx.fillRect(rand() * W, y, 3 + rand() * 10, px * (0.4 + rand() * 0.6));
     }
   }
-  return {
-    map: finalizeTexture(cMap, { repeatX: 7, repeatY: 7 }),
-    roughnessMap: finalizeTexture(cRough, { srgb: false, repeatX: 7, repeatY: 7 }),
-    bumpMap: finalizeTexture(cBump, { srgb: false, repeatX: 7, repeatY: 7 }),
-  };
+  return { map: finalizeTexture(cMap), emissiveMap: finalizeTexture(cEmis), surface: finalizeTexture(cSurf, { srgb: false, anisotropy: 4 }) };
 }
 
-export function createBotanicalGrassTexture() {
-  const S = 512;
-  const [c, ctx] = makeCanvas(S, S);
-  const rand = seededRandom(999);
-  ctx.fillStyle = "#2f492a";
-  ctx.fillRect(0, 0, S, S);
-  for (let i = 0; i < 28000; i++) {
-    const g = 66 + (rand() * 38 | 0);
-    const r = 40 + (rand() * 26 | 0);
-    const b = 28 + (rand() * 20 | 0);
-    ctx.fillStyle = `rgba(${r},${g},${b},0.55)`;
-    ctx.fillRect(rand() * S, rand() * S, 2 + rand() * 2, 2 + rand() * 2);
+// Fine grain all over a canvas. It is drawn as pixels, which is much faster than thousands of small rectangles.
+function grain(ctx, strength, rand, coarse = 0) {
+  const { width: w, height: h } = ctx.canvas, image = ctx.getImageData(0, 0, w, h), d = image.data;
+  const cell = 32, n = w / cell, soft = coarse ? Float32Array.from({ length: n * n }, () => rand() - 0.5) : null;
+  for (let y = 0, i = 0; y < h; y++) for (let x = 0; x < w; x++, i += 4) {
+    let v = (rand() - 0.5) * strength;
+    if (soft) { // clouds of light and dark that repeat without a seam
+      const fx = x / cell, fy = y / cell, ix = Math.floor(fx), iy = Math.floor(fy), kx = fx - ix, ky = fy - iy, sx = kx * kx * (3 - 2 * kx), sy = ky * ky * (3 - 2 * ky);
+      const at = (a, b) => soft[(b % n) * n + a % n];
+      v += coarse * ((at(ix, iy) * (1 - sx) + at(ix + 1, iy) * sx) * (1 - sy) + (at(ix, iy + 1) * (1 - sx) + at(ix + 1, iy + 1) * sx) * sy);
+    }
+    d[i] += v; d[i + 1] += v; d[i + 2] += v;
   }
-  return finalizeTexture(c, { repeatX: 12, repeatY: 12 });
+  ctx.putImageData(image, 0, 0);
 }
 
-/**
- * Alpha-cutout botanical leaf cluster texture for realistic Saigon street/park trees
- */
-export function createLeafClusterTexture() {
-  const S = 256;
-  const [c, ctx] = makeCanvas(S, S);
-  const rand = seededRandom(4242);
-  ctx.clearRect(0, 0, S, S);
+// Ground of the city. The number is the width of one tile in units, for the texture coordinates of city.js.
+export const GROUND_TILE = { asphalt: 10, pavement: 4, plaza: 6, grass: 9 };
+export function createGroundTexture(kind) {
+  const S = 1024, [c, ctx] = makeCanvas(S, S), rand = seededRandom({ asphalt: 777, pavement: 333, plaza: 335, grass: 999 }[kind]);
+  if (kind === "asphalt") {
+    ctx.fillStyle = "#4b4f55";
+    ctx.fillRect(0, 0, S, S);
+    for (let i = 0; i < 5; i++) { ctx.fillStyle = `rgba(${rand() < 0.5 ? "30, 32, 36" : "96, 100, 106"}, 0.16)`; ctx.fillRect(80 + rand() * 600, 80 + rand() * 600, 90 + rand() * 180, 60 + rand() * 120); } // repairs
+    grain(ctx, 34, rand, 22);
+  } else if (kind === "pavement") {
+    const T = 64;
+    for (let y = 0; y < S; y += T) for (let x = 0; x < S; x += T) {
+      const v = (rand() - 0.5) * 16, red = (x / T + y / T) % 4 === 0;
+      ctx.fillStyle = red ? rgb(168 + v, 128 + v, 112 + v) : rgb(172 + v, 168 + v, 160 + v);
+      ctx.fillRect(x, y, T, T);
+      ctx.fillStyle = "rgba(60, 56, 52, 0.4)";
+      ctx.fillRect(x, y, T, 2); ctx.fillRect(x, y, 2, T);
+    }
+    grain(ctx, 18, rand, 14);
+  } else if (kind === "plaza") {
+    const T = 128;
+    for (let y = 0; y < S; y += T) for (let x = 0; x < S; x += T) {
+      const v = (rand() - 0.5) * 14, dark = x % 512 === 0 || y % 512 === 0;
+      ctx.fillStyle = dark ? rgb(118 + v, 122 + v, 128 + v) : rgb(186 + v, 186 + v, 184 + v);
+      ctx.fillRect(x, y, T, T);
+      ctx.fillStyle = "rgba(50, 54, 60, 0.45)";
+      ctx.fillRect(x, y, T, 2.4); ctx.fillRect(x, y, 2.4, T);
+      if (!dark) { ctx.fillRect(x + T / 2, y, 1.4, T); }
+    }
+    grain(ctx, 20, rand, 10);
+  } else {
+    ctx.fillStyle = "#5b7a3c";
+    ctx.fillRect(0, 0, S, S);
+    for (let i = 0; i < 5200; i++) { // blades
+      const x = rand() * S, y = rand() * S, a = rand() * Math.PI, l = 5 + rand() * 9, g = 100 + rand() * 60;
+      ctx.strokeStyle = `rgba(${(g * 0.72) | 0}, ${g | 0}, ${(g * 0.42) | 0}, 0.5)`;
+      ctx.lineWidth = 1.4;
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); ctx.stroke();
+    }
+    grain(ctx, 20, rand, 26);
+  }
+  return finalizeTexture(c);
+}
 
-  const cx = S / 2, cy = S / 2;
-  for (let i = 0; i < 72; i++) {
-    const ang = rand() * Math.PI * 2;
-    const rad = Math.pow(rand(), 0.72) * 96;
-    const lx = cx + Math.cos(ang) * rad;
-    const ly = cy + Math.sin(ang) * rad;
-    const lw = 14 + rand() * 14;
-    const lh = 7 + rand() * 8;
+// Ripples of the river as a normal map that repeats without a seam
+export function createWaterNormals() {
+  const S = 256, waves = [], rand = seededRandom(31), data = new Uint8Array(S * S * 4);
+  for (let i = 0; i < 26; i++) { const a = rand() * Math.PI * 2, f = 2 + rand() * 13; waves.push([Math.round(Math.cos(a) * f), Math.round(Math.sin(a) * f), rand() * 6.28, 1 / (4 + f)]); }
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+    let dx = 0, dy = 0;
+    for (const [u, v, phase, k] of waves) { const s = Math.cos((u * x + v * y) / S * Math.PI * 2 + phase) * k; dx += u * s; dy += v * s; }
+    const i = (y * S + x) * 4;
+    data[i] = 128 + dx * 9; data[i + 1] = 128 + dy * 9; data[i + 2] = data[i + 3] = 255;
+  }
+  const tex = new THREE.DataTexture(data, S, S);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.magFilter = THREE.LinearFilter;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.generateMipmaps = true;
+  tex.anisotropy = 8;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+// A bunch of leaves with gaps between them. The colour of the see-through part is green too, or the edges turn black.
+export function createLeafTexture() {
+  const S = 512, [c, ctx] = makeCanvas(S, S), rand = seededRandom(4242);
+  ctx.fillStyle = "rgba(76, 112, 48, 0.004)";
+  ctx.fillRect(0, 0, S, S);
+  for (let i = 0; i < 210; i++) {
+    const a = rand() * Math.PI * 2, r = Math.sqrt(rand()) * 208, l = 26 + rand() * 18, turn = a + (rand() - 0.5) * 2;
+    const g = 108 + (i / 210) * 62 + rand() * 24;
     ctx.save();
-    ctx.translate(lx, ly);
-    ctx.rotate(rand() * Math.PI * 2);
-    const g = 74 + (rand() * 52 | 0);
-    const r = 38 + (rand() * 32 | 0);
-    const b = 28 + (rand() * 20 | 0);
-    ctx.fillStyle = `rgb(${r},${g},${b})`;
-    ctx.beginPath();
-    ctx.ellipse(0, 0, lw, lh, 0, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.translate(S / 2 + Math.cos(a) * r, S / 2 + Math.sin(a) * r);
+    ctx.rotate(turn);
+    ctx.fillStyle = rgb(g * 0.66, g, g * 0.42);
+    ctx.beginPath(); ctx.moveTo(-l, 0); ctx.quadraticCurveTo(-l * 0.1, -l * 0.52, l, 0); ctx.quadraticCurveTo(-l * 0.1, l * 0.52, -l, 0); ctx.fill();
+    ctx.strokeStyle = "rgba(210, 226, 150, 0.35)"; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(-l, 0); ctx.lineTo(l * 0.8, 0); ctx.stroke();
     ctx.restore();
   }
   return finalizeTexture(c, { wrap: THREE.ClampToEdgeWrapping });
 }
 
-/**
- * Soft radial gradient texture for contact shadows, streetlamp ground pools & headlight cones
- */
-export function createRadialGlowTexture(colorInner = "rgba(0,0,0,0.55)", colorOuter = "rgba(0,0,0,0)") {
-  const S = 128;
-  const [c, ctx] = makeCanvas(S, S);
-  const g = ctx.createRadialGradient(S / 2, S / 2, 2, S / 2, S / 2, S / 2);
-  g.addColorStop(0, colorInner);
-  g.addColorStop(0.55, colorInner.replace(/[\d.]+\)$/, (m) => `${parseFloat(m) * 0.42})`));
-  g.addColorStop(1, colorOuter);
+// One palm frond, stem at the bottom
+export function createFrondTexture() {
+  const W = 256, H = 1024, [c, ctx] = makeCanvas(W, H), rand = seededRandom(88);
+  ctx.fillStyle = "rgba(78, 116, 52, 0.004)";
+  ctx.fillRect(0, 0, W, H);
+  for (let i = 0; i < 92; i++) {
+    const k = i / 92, y = H * (0.97 - k * 0.95), l = 122 * Math.sin(Math.PI * Math.min(1, 0.16 + k * 0.86)) ** 0.7;
+    for (const s of [-1, 1]) {
+      const g = 112 + rand() * 48;
+      ctx.fillStyle = rgb(g * 0.66, g, g * 0.44);
+      ctx.beginPath(); ctx.moveTo(W / 2, y + 6); ctx.quadraticCurveTo(W / 2 + s * l * 0.5, y - 26, W / 2 + s * l, y - 34 - rand() * 14); ctx.quadraticCurveTo(W / 2 + s * l * 0.5, y - 10, W / 2, y - 5); ctx.fill();
+    }
+  }
+  ctx.fillStyle = "#a9b878";
+  ctx.beginPath(); ctx.moveTo(W / 2 - 7, H); ctx.lineTo(W / 2 - 1, 20); ctx.lineTo(W / 2 + 1, 20); ctx.lineTo(W / 2 + 7, H); ctx.fill();
+  return finalizeTexture(c, { wrap: THREE.ClampToEdgeWrapping });
+}
+
+// Soft round spot: pool of light under a lamp, beam of a headlight
+export function createGlowTexture() {
+  const S = 256, [c, ctx] = makeCanvas(S, S), g = ctx.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S / 2);
+  for (let i = 0; i <= 24; i++) { const k = i / 24; g.addColorStop(k, `rgba(255, 255, 255, ${(Math.exp(-4.5 * k * k) * (1 - k * k)).toFixed(3)})`); }
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, S, S);
   return finalizeTexture(c, { wrap: THREE.ClampToEdgeWrapping });
 }
 
-/**
- * Realistic PBR interior floor textures (map + roughnessMap + bumpMap)
- */
+// ---- Inside ----
 // Lit plate with the floor number, redrawn when another floor of the same layout is shown
 export function createFloorSign() {
   const [canvas, ctx] = makeCanvas(256, 256);
@@ -479,11 +376,32 @@ export function createFloorSign() {
 }
 
 export function createInteriorFloorTextures(kind = "marble") {
-  const S = 512;
-  const [cMap, ctx] = makeCanvas(S, S);
+  const S = 512; // drawn at twice this size
+  const [cMap, ctx] = makeCanvas(S, S, 2);
   const [cRough, rCtx] = makeCanvas(S, S);
-  const [cBump, bCtx] = makeCanvas(S, S);
+  const [cBump, bCtx] = makeCanvas(S, S, 2);
   const rand = seededRandom(kind.length * 913 + 17);
+
+  // Veins of one marble slab: a few long wandering lines with thin branches, cut off at its edge
+  const veins = (x, y, size, color, amount) => {
+    ctx.save();
+    ctx.beginPath(); ctx.rect(x + 0.6, y + 0.6, size - 1.2, size - 1.2); ctx.clip();
+    const lean = rand() * Math.PI;
+    for (let k = 0; k < amount; k++) {
+      let px = x + rand() * size, py = y + rand() * size, a = lean + (rand() - 0.5) * 0.7;
+      for (const way of [0, Math.PI]) {
+        let qx = px, qy = py, b = a + way;
+        for (let i = 0; i < 14; i++) {
+          ctx.strokeStyle = `rgba(${color}, ${(0.05 + rand() * 0.2).toFixed(3)})`;
+          ctx.lineWidth = 0.3 + rand() * (k ? 0.7 : 1.5);
+          ctx.beginPath(); ctx.moveTo(qx, qy);
+          b += (rand() - 0.5) * 0.8; qx += Math.cos(b) * size * 0.09; qy += Math.sin(b) * size * 0.09;
+          ctx.lineTo(qx, qy); ctx.stroke();
+        }
+      }
+    }
+    ctx.restore();
+  };
 
   rCtx.fillStyle = "#808080";
   rCtx.fillRect(0, 0, S, S);
@@ -500,18 +418,14 @@ export function createInteriorFloorTextures(kind = "marble") {
         const v = 212 + (rand() * 18 | 0);
         ctx.fillStyle = `rgb(${v},${v - 5},${v - 14})`;
         ctx.fillRect(x + 1, y + 1, 62, 62);
+        veins(x, y, 64, "122, 108, 92", 3);
+        ctx.fillStyle = "rgba(112, 102, 90, 0.5)";
+        ctx.fillRect(x, y, 64, 0.8);
+        ctx.fillRect(x, y, 0.8, 64);
         bCtx.fillStyle = "#565656";
-        bCtx.fillRect(x, y, 64, 1.5);
-        bCtx.fillRect(x, y, 1.5, 64);
+        bCtx.fillRect(x, y, 64, 1);
+        bCtx.fillRect(x, y, 1, 64);
       }
-    }
-    ctx.strokeStyle = "rgba(130, 118, 102, 0.24)";
-    ctx.lineWidth = 1.6;
-    for (let i = 0; i < 24; i++) {
-      ctx.beginPath();
-      ctx.moveTo(rand() * S, rand() * S);
-      ctx.bezierCurveTo(rand() * S, rand() * S, rand() * S, rand() * S, rand() * S, rand() * S);
-      ctx.stroke();
     }
   } else if (kind === "marble_inlay") {
     // Cream marble, brass joints and a small black diamond where four tiles meet
@@ -523,15 +437,8 @@ export function createInteriorFloorTextures(kind = "marble") {
         const v = 222 + (rand() * 14 | 0);
         ctx.fillStyle = `rgb(${v},${v - 9},${v - 26})`;
         ctx.fillRect(x, y, T, T);
+        veins(x, y, T, "146, 112, 72", 5);
       }
-    }
-    ctx.strokeStyle = "rgba(150, 116, 74, 0.26)";
-    ctx.lineWidth = 1.6;
-    for (let i = 0; i < 26; i++) {
-      ctx.beginPath();
-      ctx.moveTo(rand() * S, rand() * S);
-      ctx.bezierCurveTo(rand() * S, rand() * S, rand() * S, rand() * S, rand() * S, rand() * S);
-      ctx.stroke();
     }
     ctx.fillStyle = "#b08a45";
     for (let p = 0; p <= S; p += T) { ctx.fillRect(p - 1.5, 0, 3, S); ctx.fillRect(0, p - 1.5, S, 3); }
@@ -552,10 +459,19 @@ export function createInteriorFloorTextures(kind = "marble") {
     rCtx.fillRect(0, 0, S, S);
     for (let y = 0; y < S; y += 32) {
       const sh = rand() * 24 - 12;
-      ctx.fillStyle = `rgb(${144 + sh | 0},${102 + sh | 0},${64 + sh | 0})`;
-      ctx.fillRect(0, y, S, 31);
-      ctx.strokeStyle = "rgba(56, 36, 18, 0.28)";
-      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(S, y); ctx.stroke();
+      const joint = rand() * S;
+      for (const [from, width] of [[joint - S, S], [joint, S]]) {
+        const v = sh + rand() * 14 - 7;
+        ctx.fillStyle = `rgb(${144 + v | 0},${102 + v | 0},${64 + v | 0})`;
+        ctx.fillRect(from, y, width, 31);
+      }
+      for (let i = 0; i < 26; i++) { // grain
+        ctx.fillStyle = `rgba(${rand() < 0.7 ? "74, 46, 24" : "206, 164, 116"}, ${0.05 + rand() * 0.1})`;
+        ctx.fillRect(rand() * S - 60, y + 1 + rand() * 29, 60 + rand() * 260, 0.4 + rand() * 1.1);
+      }
+      ctx.fillStyle = "rgba(50, 32, 16, 0.55)";
+      ctx.fillRect(0, y, S, 0.9);
+      ctx.fillRect(joint, y, 0.9, 32);
       bCtx.fillStyle = "#525252";
       bCtx.fillRect(0, y, S, 1.5);
     }
@@ -600,15 +516,24 @@ export function createInteriorFloorTextures(kind = "marble") {
     ctx.fillRect(0, 0, S, S);
     rCtx.fillStyle = "#5a5a5a";
     rCtx.fillRect(0, 0, S, S);
-    const chips = ["#a68a6d", "#8d9698", "#e7ddcd", "#b9795c", "#6f6a63"];
-    for (let i = 0; i < 2600; i++) {
-      ctx.fillStyle = chips[rand() * chips.length | 0];
-      ctx.globalAlpha = 0.55;
-      ctx.fillRect(rand() * S, rand() * S, 2 + rand() * 4, 2 + rand() * 3);
+    // Broken stone from one to four centimetres across; one path per colour keeps this quick
+    ctx.globalAlpha = 0.6;
+    for (const color of ["#a68a6d", "#8d9698", "#e9e0d2", "#b98468", "#756f67", "#ddd2c0"]) {
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      for (let i = 0; i < 2600; i++) {
+        const x = rand() * S, y = rand() * S, r = 0.3 + 0.9 * rand() ** 2, turn = rand() * 6.3, corners = 4 + (rand() * 3 | 0);
+        for (let k = 0; k < corners; k++) {
+          const a = turn + (k + rand() * 0.5) / corners * Math.PI * 2, far = r * (0.65 + rand() * 0.6);
+          ctx[k ? "lineTo" : "moveTo"](x + Math.cos(a) * far, y + Math.sin(a) * far);
+        }
+        ctx.closePath();
+      }
+      ctx.fill();
     }
     ctx.globalAlpha = 1;
-    ctx.fillStyle = "rgba(120, 100, 80, 0.5)";
-    for (let p = 0; p < S; p += 128) { ctx.fillRect(p, 0, 2, S); ctx.fillRect(0, p, S, 2); }
+    ctx.fillStyle = "#a98f63"; // brass strips between the bays
+    for (let p = 0; p < S; p += 128) { ctx.fillRect(p, 0, 0.8, S); ctx.fillRect(0, p, S, 0.8); }
   } else if (kind === "hazard") {
     ctx.fillStyle = "#232830";
     ctx.fillRect(0, 0, S, S);

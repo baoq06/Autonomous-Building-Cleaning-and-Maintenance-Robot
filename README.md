@@ -39,6 +39,10 @@ Bấm đúp vào `xem_model.bat` để xem các model robot và nội thất. C�
 | `web/js/robot3d.js` | Hình dạng robot |
 | `web/js/main.js` | Máy quay, ánh sáng, giao diện |
 | `web/models/` | Bộ model 3D và trang xem, bảng ID và tầng sử dụng ở `DANH-SACH-MODEL.md` |
+| `web/bitexco/js/main.js` | Tòa nhà Bitexco 68 tầng: máy quay, giao diện, vòng lặp hình |
+| `web/bitexco/js/bitexco.js`, `city.js`, `street.js` | Tòa tháp, thành phố xung quanh, xe cộ, cây và người trên phố |
+| `web/bitexco/js/sky.js`, `pipeline.js` | Bầu trời và ánh phản chiếu; khử răng cưa, đổ bóng góc, tự hạ độ nét khi máy yếu |
+| `web/bitexco/js/merge.js` | Gộp đồ vật của một tầng thành vài khối để vẽ nhanh |
 | `web/bitexco/js/config.js` | Bảng gom tầng: `LAYOUTS` cho biết tầng nào dùng chung layout nào |
 | `web/bitexco/js/layouts.js` | Mặt bằng sảnh (T1), văn phòng mở (T10–T26), Skydeck (T49), Sky Bar (T52), đặt đồ theo lưới 14 x 10 ô |
 | `web/bitexco/js/layouts-grid.js` | Mặt bằng 9 layout còn lại (hầm xe, thương mại, ăn uống, nhà hàng VIP, lớp học, thư viện, văn phòng chia phòng, văn phòng cao cấp, kỹ thuật), vẽ bằng bản đồ ký tự |

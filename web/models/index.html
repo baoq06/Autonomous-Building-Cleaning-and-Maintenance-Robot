@@ -41,11 +41,12 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { loadGLB } from './doc-glb.js';
 import * as F from '../bitexco/js/furniture.js';
+import { mergeParts, partsOf } from '../bitexco/js/merge.js';
 import { kindOf, modelUsage, PERSON } from '../bitexco/js/usage.js';
 
 const $ = (s) => document.querySelector(s), BIG = 20; // mét, lớn hơn thì gần như chắc là sai đơn vị
 const renderer = new THREE.WebGLRenderer({ antialias: true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setPixelRatio(Math.min(Math.max(devicePixelRatio, 1.5), 2)); // vẽ lớn hơn màn hình rồi thu lại cho nét
 renderer.shadowMap.enabled = true;
 renderer.toneMapping = THREE.NeutralToneMapping;
 document.body.prepend(renderer.domElement);
@@ -55,14 +56,22 @@ scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnviron
 scene.environmentIntensity = 0.55;
 const sun = new THREE.DirectionalLight('#fff3de', 2.4);
 sun.castShadow = true;
-sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.mapSize.set(4096, 4096);
 sun.shadow.normalBias = 0.01;
 sun.shadow.bias = -0.0003;
-const floor = new THREE.Mesh(new THREE.PlaneGeometry(200, 200).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#a9b3b6', roughness: 0.95, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 2 }));
+const floor = new THREE.Mesh(new THREE.CircleGeometry(400, 64).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#a9b3b6', roughness: 0.95, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 2 }));
+// lưới 1 m vẽ ngay trong màu sàn: nét luôn mảnh một điểm ảnh, ô nào quá nhỏ trên màn hình thì mờ đi nên nhìn xa không bị rối
+floor.material.onBeforeCompile = (shader) => {
+  shader.vertexShader = shader.vertexShader.replace('void main() {', 'varying vec2 vCell;\nvoid main() { vCell = position.xz;');
+  shader.fragmentShader = shader.fragmentShader.replace('void main() {', 'varying vec2 vCell;\nvoid main() {').replace('#include <color_fragment>', `
+    vec2 pixel = fwidth(vCell), far = abs(fract(vCell - 0.5) - 0.5);
+    vec2 line = (1.0 - smoothstep(pixel * 0.5, pixel * 1.5, far)) * (1.0 - smoothstep(0.08, 0.35, pixel));
+    diffuseColor.rgb *= 1.0 - 0.38 * max(line.x, line.y);`);
+};
 floor.receiveShadow = true;
 floor.position.y = -0.002;
-const grid = new THREE.GridHelper(200, 200, '#7d8b91', '#8f9ba0');
-scene.add(sun, sun.target, floor, grid);
+scene.fog = new THREE.Fog(scene.background, 1, 2); // sàn tan vào nền ở phía xa, khoảng cách đặt trong show()
+scene.add(sun, sun.target, floor);
 const camera = new THREE.PerspectiveCamera(32, 1, 0.02, 1000), controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
 controls.maxPolarAngle = Math.PI * 0.49;
@@ -97,6 +106,7 @@ const items = await Promise.all(list.map(async (entry) => {
     item.looks = await loadLooks(entry, item.used);
     item.holder = new THREE.Group();
     for (const look of item.looks) {
+      look.object = new THREE.Group().add(...mergeParts(partsOf(look.object))); // gộp các khối lại cho nhẹ, hình không đổi
       look.box = new THREE.Box3().setFromObject(look.object);
       if (look.box.isEmpty()) throw new Error('file không có hình nào');
       const s = look.box.getSize(new THREE.Vector3());
@@ -162,8 +172,17 @@ function show(key) {
   const c = box.getCenter(new THREE.Vector3()), r = box.getSize(new THREE.Vector3()).length() / 2;
   controls.target.copy(c);
   camera.near = r * 0.05; camera.far = 400 + r * 20; camera.updateProjectionMatrix();
+  scene.fog.near = 20 + r * 6; scene.fog.far = 90 + r * 14; floor.position.set(Math.round(c.x), -0.002, Math.round(c.z));
   controls.minDistance = r * 0.3; controls.maxDistance = Math.max(60, r * 8);
-  camera.position.copy(c).add(new THREE.Vector3(all ? 0 : 0.7, 0.75, 1).normalize().multiplyScalar(r * (all ? 3 : 3.9) * Math.max(1, innerHeight / free(), 1 / camera.aspect)));
+  // đứng vừa đủ xa để cả 8 góc của khối bao nằm gọn trong phần màn hình trống
+  const toward = new THREE.Vector3(all ? 0 : 0.7, 0.75, 1).normalize(), right = new THREE.Vector3(toward.z, 0, -toward.x).normalize(), up = toward.clone().cross(right);
+  const reach = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * 0.86, wide = reach * camera.aspect, tall = reach * free() / innerHeight, corner = new THREE.Vector3();
+  let away = 0;
+  for (const x of [box.min.x, box.max.x]) for (const y of [box.min.y, box.max.y]) for (const z of [box.min.z, box.max.z]) {
+    corner.set(x, y, z).sub(c);
+    away = Math.max(away, corner.dot(toward) + Math.max(Math.abs(corner.dot(right)) / wide, Math.abs(corner.dot(up)) / tall));
+  }
+  camera.position.copy(c).addScaledVector(toward, away);
   sun.position.copy(c).add(new THREE.Vector3(all ? -0.5 : 0.2, 1.2, 0.8).normalize().multiplyScalar(r * 3)); sun.target.position.copy(c);
   Object.assign(sun.shadow.camera, { left: -r * 1.3, right: r * 1.3, top: r * 1.3, bottom: -r * 1.3, near: r * 0.5, far: r * 7 });
   sun.shadow.camera.updateProjectionMatrix();
@@ -215,7 +234,13 @@ function openLink() {
 }
 addEventListener('hashchange', openLink);
 openLink();
-renderer.setAnimationLoop(() => { controls.update(); renderer.render(scene, camera); });
+let before = performance.now();
+renderer.setAnimationLoop((now) => {
+  controls.dampingFactor = 1 - Math.exp(Math.min(0, before - now) / 180); // đà xoay như nhau ở màn hình 60 Hz và 165 Hz
+  before = now;
+  controls.update();
+  renderer.render(scene, camera);
+});
   </script>
 </body>
 </html>

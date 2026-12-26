@@ -188,6 +188,24 @@ export function createSimulation({ canvas, camera }) {
     sim.robot.group.position.set(x, 0, z);
   }
 
+  // Position and direction after t cells of the route. The robot pulls away and stops gently and takes corners in a
+  // curve; at every whole t up to the last cell it is where the plain route has it, give or take the curve.
+  const CURVE = 0.32; // part of a cell before and after a corner
+  function along(path, t) {
+    const last = path.length - 1, gentle = (k) => k * k * (2 - k); // from standing still to full speed
+    if (last === 1) t = t * t * (3 - 2 * t);
+    else if (t < 1) t = gentle(t);
+    else if (t > last - 1) t = last - gentle(last - t);
+    const corner = Math.round(t), off = t - corner;
+    if (corner > 0 && corner < last && Math.abs(off) < CURVE) {
+      const [cx, cz] = cellToPos(path[corner]), [ax, az] = cellToPos(path[corner - 1]), [bx, bz] = cellToPos(path[corner + 1]);
+      const u = (off + CURVE) / (2 * CURVE), p = CURVE * (1 - u) ** 2, q = CURVE * u * u;
+      return { t, x: cx + (ax - cx) * p + (bx - cx) * q, z: cz + (az - cz) * p + (bz - cz) * q, dx: (cx - ax) * (1 - u) + (bx - cx) * u, dz: (cz - az) * (1 - u) + (bz - cz) * u };
+    }
+    const i = Math.min(Math.floor(t), last - 1), [ax, az] = cellToPos(path[i]), [bx, bz] = cellToPos(path[i + 1]);
+    return { t, x: ax + (bx - ax) * (t - i), z: az + (bz - az) * (t - i), dx: bx - ax, dz: bz - az };
+  }
+
   function draw() {
     if (!sim.robot) return;
     const s = searchLength();
@@ -201,13 +219,9 @@ export function createSimulation({ canvas, camera }) {
     }
 
     if (driving) {
-      const { path } = sim.run;
-      const t = (sim.pos - s) / MOVE_UNITS;
-      const i = Math.min(Math.floor(t + 1e-6), path.length - 2);
-      const [ax, az] = cellToPos(path[i]), [bx, bz] = cellToPos(path[i + 1]);
-      const k = THREE.MathUtils.clamp(t - i, 0, 1);
-      sim.robot.group.position.set(ax + (bx - ax) * k, 0, az + (bz - az) * k);
-      yaw = Math.atan2(bx - ax, bz - az);
+      const { t, x, z, dx, dz } = along(sim.run.path, THREE.MathUtils.clamp((sim.pos - s) / MOVE_UNITS, 0, moveCount()));
+      sim.robot.group.position.set(x, 0, z);
+      yaw = Math.atan2(dx, dz);
       if (!sim.playing) sim.robot.group.rotation.y = yaw;
       showCleaned(sim.robot.spec.cleans ? Math.floor(t + 0.5) + 1 : 0);
     } else {
@@ -298,6 +312,8 @@ export function createSimulation({ canvas, camera }) {
     $("sim-phase-drive").textContent = sim.run.path ? `Robot đi, ${moveCount()} ô` : "";
   }
 
+  // Runs in every frame while playing, so the page is only touched where something is different
+  const write = (id, text) => { const node = $(id); if (node.textContent !== String(text)) node.textContent = text; };
   function renderStatus(index, driving) {
     const button = $("sim-play");
     button.classList.toggle("playing", sim.playing);
@@ -306,9 +322,9 @@ export function createSimulation({ canvas, camera }) {
     const { steps, path, cost, name } = sim.run, step = steps[index], end = timelineEnd();
     range.value = sim.pos;
     $("sim-transport").style.setProperty("--fill", end ? sim.pos / end : 1);
-    $("sim-node").textContent = cellName(step.node);
-    $("sim-frontier").textContent = step.frontier.length;
-    $("sim-explored").textContent = step.explored.length;
+    write("sim-node", cellName(step.node));
+    write("sim-frontier", step.frontier.length);
+    write("sim-explored", step.explored.length);
 
     let text;
     if (driving) {
@@ -319,6 +335,7 @@ export function createSimulation({ canvas, camera }) {
     } else {
       text = `${name}: bước ${index + 1}/${steps.length}`;
     }
+    if ($("sim-status").textContent === text) return;
     $("sim-status").textContent = text;
     range.setAttribute("aria-valuetext", text);
   }
@@ -391,6 +408,8 @@ export function createSimulation({ canvas, camera }) {
       return true;
     },
     update(dt) {
+      view.update(dt);
+      sim.floor?.fadeStains(dt);
       if (!sim.playing) return;
       sim.pos = Math.min(sim.pos + dt * UNITS_PER_SECOND * sim.speed, timelineEnd());
       if (sim.pos >= timelineEnd()) sim.playing = false;

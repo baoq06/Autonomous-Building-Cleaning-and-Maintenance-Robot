@@ -1,422 +1,366 @@
-// Architectural-Grade 3D Bitexco Financial Tower (Parametric lotus-bud + dual-layer reflective curtain wall)
+// The Bitexco tower from outside: curved glass body, slabs and mullions as real geometry, slanted crown, entrance,
+// and the landing pad of T52 with the same pad, helicopter, windsock and flag as on that floor.
+// One storey is one unit, floor n spans y = n - 1 .. n.
 
 import * as THREE from "three";
-import { FLOORS, TOWER_HEIGHT, HELIPAD_Y } from "./config.js";
-import {
-  createBitexcoFacadeTextures,
-  createHelipadTexture,
-  createVietnamFlagTexture,
-} from "./textures.js";
+import { mergeGeometries, mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
+import { Batch } from "../../js/batch.js";
+import { cyl, post, rod } from "../../models/js/office3d.js";
+import { block, extrude, outline, pose, sign, span } from "../../models/js/shapes.js";
+import { PARTS, ROTOR_AT, SKY } from "../../models/js/sky3d.js";
+import { FLOORS, HELIPAD_Y, TOWER_HEIGHT } from "./config.js";
+import { mkFlag } from "./furniture.js";
+import { createBitexcoFacadeTextures, FACADE_COLUMNS } from "./textures.js";
 
-export function bitexcoProfile(t) {
-  let env;
-  if (t < 0.24) {
-    const k = t / 0.24;
-    env = 0.88 + 0.14 * Math.sin(k * Math.PI * 0.5);
-  } else {
-    const k = (t - 0.24) / 0.76;
-    env = 1.02 * (1.0 - 0.62 * Math.pow(k, 1.38));
-  }
-  const rx = 8.4 * env;
-  const rz = 4.55 * (0.94 + 0.08 * Math.sin(t * Math.PI)) * Math.pow(env, 0.96);
-  const cx = -2.8 * Math.pow(t, 1.65);
-  return { rx, rz, cx };
+const AROUND = FACADE_COLUMNS * 2; // steps around the body
+const PAD_SCALE = 0.6;             // of the models of T52, which are in metres
+
+// ---- Shape of the body ----
+function profile(t) {
+  const env = t < 0.24
+    ? 0.88 + 0.14 * Math.sin(t / 0.24 * Math.PI * 0.5)
+    : 1.02 * (1.0 - 0.62 * Math.pow((t - 0.24) / 0.76, 1.38));
+  return {
+    rx: 8.4 * env,
+    rz: 4.55 * (0.94 + 0.08 * Math.sin(t * Math.PI)) * Math.pow(env, 0.96),
+    cx: -2.8 * Math.pow(t, 1.65),
+  };
 }
 
-export function bitexcoSurfacePoint(t, theta) {
-  const { rx, rz, cx } = bitexcoProfile(t);
-  const ct = Math.cos(theta);
-  const st = Math.sin(theta);
+// The top is cut at a slant: height (0..1) of the edge of the crown, lowest on the side of the landing pad
+const crownAt = (theta) => 1 - 6.4 / TOWER_HEIGHT * Math.pow((Math.cos(theta) + 1) / 2, 1.25);
 
-  const petalFactor = 1.0 + 0.10 * Math.pow(Math.abs(ct), 4.0);
-  let x = cx + ct * rx * petalFactor;
-  const z = st * rz * (1.0 - 0.05 * Math.pow(Math.abs(ct), 2.0));
-
-  if (ct > 0.35 && t > 0.56 && t < 0.75) {
-    const fadeT = Math.sin(((t - 0.56) / 0.19) * Math.PI);
-    const fadeA = Math.min(1.0, (ct - 0.35) / 0.45);
-    x -= 0.75 * fadeT * fadeA;
+function surface(t, theta) {
+  const { rx, rz, cx } = profile(t), ct = Math.cos(theta), st = Math.sin(theta);
+  let x = cx + ct * rx * (1.0 + 0.10 * ct ** 4);
+  if (ct > 0.35 && t > 0.56 && t < 0.75) { // hollow around the landing pad
+    const k = Math.min(1, (ct - 0.35) / 0.45);
+    x -= 0.75 * Math.sin((t - 0.56) / 0.19 * Math.PI) ** 2 * k * k * (3 - 2 * k);
   }
-
-  let y = t * TOWER_HEIGHT;
-  if (t > 0.88) {
-    const k = (t - 0.88) / 0.12;
-    y += -3.8 * ((ct + 1.0) * 0.5) * k;
-  }
-
-  return new THREE.Vector3(x, y, z);
+  return new THREE.Vector3(x, t * TOWER_HEIGHT, st * rz * (1.0 - 0.05 * ct * ct));
 }
 
-function buildTowerShellGeometry(ySegs = 96, rSegs = 76) {
-  const positions = [];
-  const uvs = [];
-  const indices = [];
+// Unit vector pointing away from the body, horizontal
+function outward(t, theta) {
+  const d = surface(t, theta + 0.004).sub(surface(t, theta - 0.004));
+  return new THREE.Vector3(d.z, 0, -d.x).normalize();
+}
 
-  for (let iy = 0; iy <= ySegs; iy++) {
-    const t = iy / ySegs;
-    for (let ir = 0; ir <= rSegs; ir++) {
-      const u = ir / rSegs;
-      const theta = u * Math.PI * 2.0;
-      const p = bitexcoSurfacePoint(t, theta);
-      positions.push(p.x, p.y, p.z);
-      uvs.push(u, t);
+// Closed line around the body at height t, `grow` in front of the glass, never above the crown
+function contour(t, grow, steps = AROUND) {
+  return Array.from({ length: steps + 1 }, (_, i) => {
+    const theta = i / steps * Math.PI * 2, at = Math.min(t, crownAt(theta));
+    return surface(at, theta).addScaledVector(outward(at, theta), grow);
+  });
+}
+
+function createBody() {
+  const rows = TOWER_HEIGHT * 2, position = [], uv = [], index = [];
+  for (let j = 0; j <= rows; j++) for (let i = 0; i <= AROUND; i++) {
+    const theta = i / AROUND * Math.PI * 2, t = j / rows * crownAt(theta), p = surface(t, theta);
+    position.push(p.x, p.y, p.z);
+    uv.push(i / AROUND, t);
+    if (j < rows && i < AROUND) {
+      const a = j * (AROUND + 1) + i, c = a + AROUND + 1;
+      index.push(a, c, a + 1, a + 1, c, c + 1);
     }
   }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(position, 3));
+  geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+  geometry.setIndex(index);
+  geometry.computeVertexNormals();
+  const normal = geometry.attributes.normal, a = new THREE.Vector3(), b = new THREE.Vector3();
+  for (let j = 0; j <= rows; j++) { // the first and the last column are the same line
+    const i = j * (AROUND + 1), k = i + AROUND;
+    a.fromBufferAttribute(normal, i).add(b.fromBufferAttribute(normal, k)).normalize();
+    normal.setXYZ(i, a.x, a.y, a.z);
+    normal.setXYZ(k, a.x, a.y, a.z);
+  }
+  return geometry;
+}
 
-  const row = rSegs + 1;
-  for (let iy = 0; iy < ySegs; iy++) {
-    for (let ir = 0; ir < rSegs; ir++) {
-      const a = iy * row + ir;
-      const b = a + 1;
-      const c = (iy + 1) * row + ir;
-      const d = c + 1;
-      indices.push(a, c, b, b, c, d);
+// Collects quads with their own normals and colour into one mesh
+class Strips {
+  constructor() { this.position = []; this.normal = []; this.color = []; }
+  quad(a, b, c, d, na, nb, color) { // a-b below, d-c above; na at a and d, nb at b and c
+    for (const [p, n] of [[a, na], [b, nb], [c, nb], [a, na], [c, nb], [d, na]]) {
+      this.position.push(p.x, p.y, p.z);
+      this.normal.push(n.x, n.y, n.z);
+      this.color.push(color.r, color.g, color.b);
     }
   }
-
-  // Closed beveled crown cap
-  const topCenterIdx = positions.length / 3;
-  const pMinX = bitexcoSurfacePoint(1, Math.PI);
-  const pMaxX = bitexcoSurfacePoint(1, 0);
-  positions.push((pMinX.x + pMaxX.x) * 0.5, (pMinX.y + pMaxX.y) * 0.5 + 0.12, 0);
-  uvs.push(0.5, 1.0);
-  const topRowStart = ySegs * row;
-  for (let ir = 0; ir < rSegs; ir++) {
-    indices.push(topRowStart + ir, topCenterIdx, topRowStart + ir + 1);
+  build(material) {
+    const g = new THREE.BufferGeometry();
+    for (const name of ["position", "normal", "color"]) g.setAttribute(name, new THREE.Float32BufferAttribute(this[name], 3));
+    return new THREE.Mesh(g, material);
   }
-
-  const geom = new THREE.BufferGeometry();
-  geom.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
-  geom.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
-  geom.setIndex(indices);
-  geom.computeVertexNormals();
-  return geom;
 }
 
-function buildCurveRingPoints(t, inflate = 0.25, segs = 72) {
-  const pts = [];
-  for (let i = 0; i <= segs; i++) {
-    const theta = (i / segs) * Math.PI * 2;
-    const p = bitexcoSurfacePoint(t, theta);
-    const { cx } = bitexcoProfile(t);
-    const dx = p.x - cx;
-    const dz = p.z;
-    const len = Math.hypot(dx, dz) || 1;
-    pts.push(new THREE.Vector3(p.x + (dx / len) * inflate, p.y, p.z + (dz / len) * inflate));
+const UP = new THREE.Vector3(0, 1, 0), DOWN = new THREE.Vector3(0, -1, 0);
+
+// Band around the body from y0 to y1, standing `out` in front of the glass
+function addBand(strips, y0, y1, out, color) {
+  const t = (y0 + y1) / 2 / TOWER_HEIGHT, inner = contour(t, -0.04), outer = contour(t, out);
+  const at = (p, y) => new THREE.Vector3(p.x, y, p.z);
+  for (let i = 0; i < AROUND; i++) {
+    const theta0 = i / AROUND * Math.PI * 2, theta1 = (i + 1) / AROUND * Math.PI * 2;
+    if (y1 > Math.min(crownAt(theta0), crownAt(theta1)) * TOWER_HEIGHT) continue;
+    const n0 = outward(t, theta0), n1 = outward(t, theta1);
+    strips.quad(at(outer[i + 1], y0), at(outer[i], y0), at(outer[i], y1), at(outer[i + 1], y1), n1, n0, color);
+    strips.quad(at(outer[i + 1], y1), at(outer[i], y1), at(inner[i], y1), at(inner[i + 1], y1), UP, UP, color);
+    strips.quad(at(inner[i + 1], y0), at(inner[i], y0), at(outer[i], y0), at(outer[i + 1], y0), DOWN, DOWN, color);
   }
-  return pts;
 }
 
-function buildRidgeTube(theta, radius = 0.14, tStart = 0.0, tEnd = 1.0, mat) {
-  const pts = [];
-  const steps = 42;
+// Fin running up the body at the joint between two columns of panes
+function addMullion(strips, column, width, out, color) {
+  const theta = column / FACADE_COLUMNS * Math.PI * 2, top = crownAt(theta), steps = 48, rows = [];
   for (let i = 0; i <= steps; i++) {
-    pts.push(bitexcoSurfacePoint(tStart + ((tEnd - tStart) * i) / steps, theta));
+    const t = i / steps * top, p = surface(t, theta), n = outward(t, theta), side = new THREE.Vector3(-n.z, 0, n.x);
+    const corner = (s, d) => p.clone().addScaledVector(side, s * width / 2).addScaledVector(n, d);
+    rows.push({ n, side, back: side.clone().negate(), li: corner(-1, -0.04), lo: corner(-1, out), ro: corner(1, out), ri: corner(1, -0.04) });
   }
-  const curve = new THREE.CatmullRomCurve3(pts);
-  const mesh = new THREE.Mesh(new THREE.TubeGeometry(curve, 48, radius, 6, false), mat);
-  mesh.castShadow = true;
-  return mesh;
+  for (let i = 0; i < steps; i++) {
+    const a = rows[i], b = rows[i + 1];
+    strips.quad(a.ro, a.lo, b.lo, b.ro, a.n, a.n, color);
+    strips.quad(a.lo, a.li, b.li, b.lo, a.back, a.back, color);
+    strips.quad(a.ri, a.ro, b.ro, b.ri, a.side, a.side, color);
+  }
+}
+
+function createFrame(material) {
+  const strips = new Strips(), slab = new THREE.Color(0x8996a3), fin = new THREE.Color(0xaab6c1), ridge = new THREE.Color(0xd3dbe2);
+  for (let floor = 1; floor < TOWER_HEIGHT; floor++) addBand(strips, floor - 0.12, floor + 0.1, 0.07, slab);
+  const ridges = [0, 7, 25, 32, 39, 57];
+  for (let c = 0; c < FACADE_COLUMNS; c++) {
+    if (ridges.includes(c)) addMullion(strips, c, 0.2, 0.2, ridge);
+    else addMullion(strips, c, 0.055, 0.1, fin);
+  }
+  // Skydeck, T49
+  for (const y of [48, 49]) addBand(strips, y - 0.13, y + 0.11, 0.2, ridge);
+
+  // Crown: rim, inner wall
+  const rimTop = [], rimIn = [], low = [];
+  for (let i = 0; i <= AROUND; i++) {
+    const theta = i / AROUND * Math.PI * 2, t = crownAt(theta), p = surface(t, theta), n = outward(t, theta);
+    rimTop.push(p.clone().addScaledVector(n, 0.12));
+    rimIn.push(p.clone().addScaledVector(n, -0.24));
+    low.push(rimIn[i].clone().setY(p.y - 1.5));
+  }
+  const drop = new THREE.Vector3(0, -0.3, 0);
+  for (let i = 0; i < AROUND; i++) {
+    const theta = (i + 0.5) / AROUND * Math.PI * 2, n = outward(0.95, theta), back = n.clone().negate();
+    strips.quad(rimTop[i + 1], rimTop[i], rimIn[i], rimIn[i + 1], UP, UP, ridge);
+    strips.quad(rimTop[i + 1].clone().add(drop), rimTop[i].clone().add(drop), rimTop[i], rimTop[i + 1], n, n, ridge);
+    strips.quad(low[i], low[i + 1], rimIn[i + 1], rimIn[i], back, back, slab);
+  }
+  const mesh = strips.build(material);
+  mesh.receiveShadow = true;
+  return { mesh, rim: rimTop, low };
+}
+
+// ---- The parts around the body ----
+const material = (color, roughness, metalness, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness, metalness, ...extra });
+
+// Draws with a Batch as usual, then puts the meshes at a place in the scene
+function drawn(draw, matrix = null) {
+  const batch = new Batch();
+  draw(batch);
+  const group = batch.build();
+  if (matrix) group.applyMatrix4(matrix);
+  return group;
+}
+
+function createRoof(low) {
+  const middle = low.slice(0, -1).reduce((sum, p) => sum.add(p), new THREE.Vector3()).divideScalar(low.length - 1);
+  const position = [], group = new THREE.Group();
+  for (let i = 0; i < low.length - 1; i++) position.push(middle.x, middle.y, middle.z, ...low[i + 1].toArray(), ...low[i].toArray());
+  const deck = mergeVertices(new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute(position, 3)));
+  deck.computeVertexNormals();
+  const roof = new THREE.Mesh(deck, material(0x9a9c9c, 0.95, 0));
+  roof.receiveShadow = true;
+  const height = (x) => { // of the slanted deck
+    const [a, b] = [low[AROUND / 2], low[0]], k = (x - a.x) / (b.x - a.x);
+    return a.y + (b.y - a.y) * k ** 1.6;
+  };
+  group.add(roof, drawn((b) => {
+    for (const [x, z, w, h, d] of [[-4.6, 0, 1.5, 0.9, 1.3], [-3.0, 0.75, 1.0, 0.7, 0.8], [-3.0, -0.7, 1.0, 0.7, 0.8], [-1.4, 0, 1.4, 0.8, 1.5]]) {
+      const y = height(x + w / 2) - 0.25;
+      block(b, "m3SteelLight", w, h + 0.4, d, pose(x, y + h / 2, z), 0.04, 1);
+      cyl(b, "m3SlateDark", Math.min(w, d) * 0.32, Math.min(w, d) * 0.32, 0.06, pose(x, y + h + 0.22, z), 18);
+    }
+    // Lightning rod at the tip
+    const tip = low[AROUND / 2];
+    rod(b, "m3Brushed", 0.05, [tip.x + 0.1, tip.y, 0], [tip.x + 0.1, tip.y + 3.6, 0], 8);
+  }));
+  return group;
+}
+
+function createEntrance(glow) {
+  const lit = new THREE.Group(), front = surface(0, 0).x;
+  const parts = drawn((b) => {
+    // Steps following the glass
+    for (const [grow, top] of [[1.15, 0.2], [0.75, 0.3], [0.35, 0.4]]) {
+      const ring = contour(0, grow, 64).map((p) => new THREE.Vector2(p.x, -p.z));
+      extrude(b, grow > 1 ? "m3Concrete" : "m3SteelLight", new THREE.Shape(ring.slice(0, -1)), top, pose(0, top / 2, 0, -Math.PI / 2));
+    }
+    span(b, "m3Concrete", [front, front + 3.9], [0, 0.2], [-2.9, 2.9]);
+    span(b, "m3SteelLight", [front, front + 3.5], [0.2, 0.3], [-2.6, 2.6]);
+    // Portal with a revolving door between two sliding doors
+    for (const z of [-2, 2]) span(b, "m3SlateDark", [front - 0.7, front + 0.32], [0.3, 1.72], [z - 0.09, z + 0.09]);
+    span(b, "m3SlateDark", [front - 0.7, front + 0.32], [1.6, 1.76], [-2.09, 2.09]);
+    for (const z of [-1.32, -0.62, 0.62, 1.32]) span(b, "m3Brushed", [front + 0.18, front + 0.24], [0.3, 1.6], [z - 0.022, z + 0.022]);
+    span(b, "m3Brushed", [front + 0.17, front + 0.25], [1.16, 1.22], [-1.95, 1.95]);
+    cyl(b, "m3SlateDark", 0.6, 0.6, 0.12, pose(front + 0.3, 1.24, 0), 32);
+    cyl(b, "m3Pane", 0.56, 0.56, 0.88, pose(front + 0.3, 0.74, 0), 32);
+    span(b, "m3Brushed", [front + 0.27, front + 0.33], [0.3, 1.18], [-0.03, 0.03]);
+    for (const a of [0.4, 0.4 + Math.PI / 2]) block(b, "m3Pane", 1.06, 0.86, 0.012, pose(front + 0.3, 0.74, 0, 0, a), 0);
+    // Canopy on two columns
+    const roof = outline([[-0.4, -3.1], [3.4, -3.1, 0.5], [3.9, 0, 6], [3.4, 3.1, 0.5], [-0.4, 3.1]]);
+    extrude(b, "m3SteelDark", roof, 0.16, pose(front, 1.96, 0, -Math.PI / 2), 0.03, 10);
+    extrude(b, "m3White", roof, 0.04, pose(front - 0.12, 1.86, 0, -Math.PI / 2), 0, 10);
+    for (const z of [-2.35, 2.35]) {
+      post(b, "m3Brushed", 0.075, front + 2.9, z, 0.3, 1.86, 18);
+      cyl(b, "m3SteelDark", 0.14, 0.12, 0.08, pose(front + 2.9, 0.34, z), 18);
+      rod(b, "m3Brushed", 0.025, [front + 2.6, 2.02, z * 0.7], [front - 0.3, 3.3, z * 0.6], 8);
+    }
+    for (const x of [0.9, 1.8, 2.7]) for (const z of [-1.6, 0, 1.6]) cyl(b, "m3LightWarm", 0.075, 0.075, 0.012, pose(front + x, 1.834, z), 14);
+    sign(b, "BITEXCO FINANCIAL TOWER", 3.6, 0.3, pose(front + 3.62, 2.24, 0, 0, Math.PI / 2), { bg: null, fg: "#f6f1e4", glow: 0.9 });
+    span(b, "m3Brushed", [front + 3.54, front + 3.58], [2.02, 2.08], [-1.8, 1.8]);
+  });
+  const glass = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.32, 3.9).translate(front + 0.12, 0.95, 0), glow);
+  return lit.add(parts, glass);
+}
+
+function createLandingPad() {
+  const group = new THREE.Group(), deckY = HELIPAD_Y + 0.25, wall = surface(HELIPAD_Y / TOWER_HEIGHT, 0).x, x = wall + 7.2 * PAD_SCALE - 0.1;
+  const scaled = (dy, turn = 0, dx = 0, dz = 0) => new THREE.Matrix4().compose(
+    new THREE.Vector3(x + dx, deckY + dy, dz), new THREE.Quaternion().setFromAxisAngle(UP, turn), new THREE.Vector3().setScalar(PAD_SCALE));
+  group.add(drawn(SKY.helipad, scaled(-0.7 * PAD_SCALE, Math.PI / 2)));
+  const heading = THREE.MathUtils.degToRad(-70);
+  group.add(drawn(SKY.helicopter, scaled(0.01, heading)), drawn(SKY.windsock, scaled(0.01, 0, -2.2, -2.75)));
+  const rotor = drawn(PARTS.helicopter_rotor);
+  rotor.scale.setScalar(PAD_SCALE);
+  rotor.position.set(x + Math.sin(heading) * ROTOR_AT[2] * PAD_SCALE, deckY + ROTOR_AT[1] * PAD_SCALE, Math.cos(heading) * ROTOR_AT[2] * PAD_SCALE);
+  group.add(rotor);
+  const flag = mkFlag();
+  flag.group.scale.setScalar(PAD_SCALE);
+  flag.group.position.set(x + 7.05 * PAD_SCALE, deckY - 0.12, 0);
+  group.add(flag.group);
+
+  group.add(drawn((b) => {
+    // Deck between the tower and the pad
+    span(b, "m3Slate", [wall - 1.6, x - 2], [deckY - 0.42, deckY - 0.012], [-1.9, 1.9]);
+    // Underside, and two arms that grow out of the facade
+    cyl(b, "m3SteelLight", 1.5, 3.72, 0.62, pose(x, deckY - 0.7, 0), 56);
+    const low = surface((HELIPAD_Y - 6.4) / TOWER_HEIGHT, 0).x;
+    const arm = new THREE.Shape();
+    arm.moveTo(low - 0.9, HELIPAD_Y - 6.6);
+    arm.quadraticCurveTo(wall + 0.35, HELIPAD_Y - 2.1, x + 2.3, deckY - 0.62);
+    arm.lineTo(x + 2.3, deckY - 0.42);
+    arm.lineTo(wall - 1.2, deckY - 0.42);
+    arm.lineTo(low - 1.2, HELIPAD_Y - 5.2);
+    for (const z of [-1.55, 1.55]) extrude(b, "m3SteelLight", arm, 0.26, pose(0, 0, z), 0.04, 24);
+    for (const [k, y] of [[0.35, 2.15], [1.4, 1.35], [2.5, 0.92]]) rod(b, "m3SteelDark", 0.07, [wall + k, deckY - y, -1.55], [wall + k, deckY - y, 1.55], 10);
+    // Railing where the deck leaves the building
+    for (const z of [-1.86, 1.86]) {
+      for (const y of [0.22, 0.42]) rod(b, "m3SteelDark", 0.016, [wall - 0.1, deckY + y, z], [x - 3.2, deckY + y, z], 6);
+      for (let k = 0; k <= 2; k++) rod(b, "m3SteelDark", 0.02, [wall + k * 0.5, deckY - 0.02, z], [wall + k * 0.5, deckY + 0.42, z], 6);
+    }
+  }));
+  return { group, flag, rotor, x, radius: 7.2 * PAD_SCALE };
 }
 
 export function createBitexcoTower() {
   const group = new THREE.Group();
-  group.name = "BitexcoTower";
 
-  const tex = createBitexcoFacadeTextures();
-  const facadeMat = new THREE.MeshPhysicalMaterial({
-    map: tex.map,
-    roughnessMap: tex.roughnessMap,
-    bumpMap: tex.bumpMap,
-    bumpScale: 0.09,
-    emissive: new THREE.Color(0xffdfa6),
-    emissiveMap: tex.emissiveMap,
-    emissiveIntensity: 0.06,
-    metalness: 0.38,
-    roughness: 0.11,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.06,
-    envMapIntensity: 1.85,
-  });
+  const facade = material(0xffffff, 0.12, 0.86, { ...createBitexcoFacadeTextures(TOWER_HEIGHT), emissive: 0xffffff, emissiveIntensity: 0.05 });
+  const body = new THREE.Mesh(createBody(), facade);
+  body.castShadow = body.receiveShadow = true;
+  const metal = material(0xffffff, 0.34, 0.72, { vertexColors: true });
+  const frame = createFrame(metal);
+  group.add(body, frame.mesh, createRoof(frame.low));
 
-  // Main curved lotus-bud glass tower
-  const shellMesh = new THREE.Mesh(buildTowerShellGeometry(96, 76), facadeMat);
-  shellMesh.castShadow = true;
-  shellMesh.receiveShadow = true;
-  group.add(shellMesh);
+  const rimLight = material(0xdcecff, 0.3, 0.2, { emissive: 0x6fb2ff });
+  group.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(frame.rim.slice(0, -1), true), 160, 0.055, 6, true), rimLight));
+  const lobbyLight = material(0xffe2b4, 0.12, 0.2, { emissive: 0xffc67a });
+  group.add(createEntrance(lobbyLight));
+  const pad = createLandingPad();
+  group.add(pad.group);
 
-  // Anodized silver aluminum vertical petal seam ridges
-  const ridgeMat = new THREE.MeshStandardMaterial({
-    color: 0x9aa9b8,
-    metalness: 0.82,
-    roughness: 0.24,
-  });
-  for (const ang of [0, Math.PI, Math.PI * 0.22, -Math.PI * 0.22, Math.PI * 0.78, -Math.PI * 0.78]) {
-    group.add(buildRidgeTube(ang, 0.115, 0.0, 0.996, ridgeMat));
-  }
-
-  // Architectural recessed Skydeck collar rim
-  const collarCurve = new THREE.CatmullRomCurve3(buildCurveRingPoints(0.725, 0.28, 64), true);
-  const darkMetalMat = new THREE.MeshStandardMaterial({
-    color: 0x262e38,
-    metalness: 0.78,
-    roughness: 0.30,
-  });
-  group.add(new THREE.Mesh(new THREE.TubeGeometry(collarCurve, 64, 0.18, 8, true), darkMetalMat));
-
-  // Sleek crown beveled apex fin accent
-  const apexPts = [];
-  for (let i = 0; i <= 20; i++) {
-    const th = Math.PI * (1.0 - i / 20);
-    const p = bitexcoSurfacePoint(1.0, th);
-    apexPts.push(new THREE.Vector3(p.x, p.y + 0.14, p.z));
-  }
-  const crownGlowMat = new THREE.MeshStandardMaterial({
-    color: 0xc8d8ea,
-    emissive: 0x5ea8ff,
-    emissiveIntensity: 0.22,
-    metalness: 0.85,
-    roughness: 0.18,
-  });
-  group.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(apexPts), 28, 0.14, 6, false), crownGlowMat));
-
-  // Architectural ground lobby entrance canopy + recessed revolving doors + warm downlights
-  const baseProf = bitexcoProfile(0.0);
-  const entryX = baseProf.rx * 0.92;
-  const graniteStepMat = new THREE.MeshStandardMaterial({ color: 0x5b6068, roughness: 0.65, metalness: 0.08 });
-  const step1 = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.22, 8.8), graniteStepMat);
-  step1.position.set(entryX + 1.8, 0.18, 0);
-  step1.receiveShadow = true;
-  group.add(step1);
-
-  const canopy = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.32, 7.2), darkMetalMat);
-  canopy.position.set(entryX + 1.6, 3.85, 0);
-  canopy.castShadow = true;
-  group.add(canopy);
-  for (const cz of [-2.9, 2.9]) {
-    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 3.65, 14), ridgeMat);
-    col.position.set(entryX + 3.4, 2.02, cz);
-    col.castShadow = true;
-    group.add(col);
-  }
-  // Warm recessed lobby glass
-  const lobbyGlowMat = new THREE.MeshStandardMaterial({
-    color: 0xffecd0,
-    emissive: 0xffc670,
-    emissiveIntensity: 0.48,
-    metalness: 0.15,
-    roughness: 0.18,
-    transparent: true,
-    opacity: 0.82,
-  });
-  const lobbyDoor = new THREE.Mesh(new THREE.BoxGeometry(0.45, 3.4, 5.2), lobbyGlowMat);
-  lobbyDoor.position.set(entryX + 0.14, 1.9, 0);
-  group.add(lobbyDoor);
-
-  // Subtle downlight discs beneath canopy
-  const downlightMat = new THREE.MeshBasicMaterial({ color: 0xffe4b2 });
-  for (const dz of [-2.1, -0.7, 0.7, 2.1]) {
-    const dl = new THREE.Mesh(new THREE.CircleGeometry(0.16, 12), downlightMat);
-    dl.rotation.x = Math.PI / 2;
-    dl.position.set(entryX + 2.2, 3.68, dz);
-    group.add(dl);
-  }
-
-  // ---- ICONIC CANTILEVERED CIRCULAR HELIPAD (Tầng 52) ----
-  const helipadGroup = new THREE.Group();
-  const hRadius = 6.2;
-  const wallXAtHeli = bitexcoSurfacePoint(HELIPAD_Y / TOWER_HEIGHT, 0).x;
-  const padCenterX = wallXAtHeli + 6.4;
-  helipadGroup.position.set(padCenterX, HELIPAD_Y, 0);
-
-  const padDisc = new THREE.Mesh(new THREE.CylinderGeometry(hRadius, hRadius * 0.96, 0.88, 56), darkMetalMat);
-  padDisc.position.y = -0.44;
-  padDisc.castShadow = true;
-  padDisc.receiveShadow = true;
-  helipadGroup.add(padDisc);
-
-  // Sculpted support collar + realistic diagonal structural steel truss ribs
-  const neck = new THREE.Mesh(new THREE.BoxGeometry(9.8, 1.05, 5.6), darkMetalMat);
-  neck.position.set(-5.3, -0.82, 0);
-  neck.castShadow = true;
-  helipadGroup.add(neck);
-
-  for (const rz of [-2.2, -0.75, 0.75, 2.2]) {
-    const strut = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.28, 0.26), darkMetalMat);
-    strut.position.set(-4.2, -2.55, rz);
-    strut.rotation.z = 0.44;
-    strut.castShadow = true;
-    helipadGroup.add(strut);
-  }
-
-  // Weathered concrete landing deck with yellow H & circle
-  const padTop = new THREE.Mesh(
-    new THREE.CircleGeometry(hRadius - 0.12, 56),
-    new THREE.MeshStandardMaterial({ map: createHelipadTexture(), roughness: 0.78, metalness: 0.06 })
-  );
-  padTop.rotation.x = -Math.PI / 2;
-  padTop.rotation.z = -Math.PI / 2;
-  padTop.position.y = 0.02;
-  padTop.receiveShadow = true;
-  helipadGroup.add(padTop);
-
-  // Perimeter safety net + brushed rim
-  const railMat = new THREE.MeshStandardMaterial({
-    color: 0x3b4250,
-    metalness: 0.78,
-    roughness: 0.36,
-    side: THREE.DoubleSide,
-    transparent: true,
-    opacity: 0.54,
-  });
-  const safetyNet = new THREE.Mesh(new THREE.CylinderGeometry(hRadius + 0.68, hRadius + 0.04, 0.28, 56, 1, true), railMat);
-  safetyNet.position.y = 0.13;
-  helipadGroup.add(safetyNet);
-  const safetyRim = new THREE.Mesh(new THREE.TorusGeometry(hRadius + 0.68, 0.065, 8, 56), darkMetalMat);
-  safetyRim.rotation.x = Math.PI / 2;
-  safetyRim.position.y = 0.27;
-  helipadGroup.add(safetyRim);
-
-  // 16 emerald aviation perimeter marker lights (pick up subtle HDR bloom!)
-  const markerMat = new THREE.MeshStandardMaterial({
-    color: 0x4ade80,
-    emissive: 0x22c55e,
-    emissiveIntensity: 1.8,
-    roughness: 0.2,
-  });
-  for (let i = 0; i < 16; i++) {
-    const a = (i / 16) * Math.PI * 2;
-    const led = new THREE.Mesh(new THREE.SphereGeometry(0.13, 8, 8), markerMat);
-    led.position.set(Math.cos(a) * (hRadius - 0.20), 0.11, Math.sin(a) * (hRadius - 0.20));
-    helipadGroup.add(led);
-  }
-
-  // Animated Vietnamese flag at outer tip
-  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.07, 3.6, 8), ridgeMat);
-  pole.position.set(hRadius + 0.25, 1.75, 0);
-  helipadGroup.add(pole);
-
-  const flagGeom = new THREE.PlaneGeometry(2.1, 1.38, 16, 6);
-  flagGeom.translate(1.05, 0, 0);
-  const flagMat = new THREE.MeshStandardMaterial({
-    map: createVietnamFlagTexture(),
-    side: THREE.DoubleSide,
-    roughness: 0.75,
-    metalness: 0.04,
-  });
-  const flagMesh = new THREE.Mesh(flagGeom, flagMat);
-  flagMesh.position.set(hRadius + 0.25, 2.86, 0);
-  const flagBasePos = flagGeom.attributes.position.array.slice();
-  helipadGroup.add(flagMesh);
-
-  group.add(helipadGroup);
-
-  // Aviation crown beacon (glows via HDR bloom)
-  const apexPos = bitexcoSurfacePoint(1.0, Math.PI);
-  const beaconMat = new THREE.MeshStandardMaterial({
-    color: 0xff5a5a,
-    emissive: 0xff1f1f,
-    emissiveIntensity: 2.6,
-    roughness: 0.15,
-  });
-  const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.28, 12, 12), beaconMat);
-  beacon.position.set(apexPos.x, apexPos.y + 0.55, 0);
+  // Warning light on the lightning rod
+  const beaconLight = material(0xff5a5a, 0.2, 0, { emissive: 0xff1f1f });
+  const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.16, 16, 12), beaconLight), tip = frame.low[AROUND / 2];
+  beacon.position.set(tip.x + 0.1, tip.y + 3.65, 0);
   group.add(beacon);
 
-  // Invisible raycast hit-bands per floor
-  const hitMeshes = [];
-  const hitMat = new THREE.MeshBasicMaterial({ visible: false });
-  for (const fl of FLOORS) {
-    if (!fl.band) continue; // basements are under the street
-    const [yMin, yMax] = fl.band;
-    const tMid = ((yMin + yMax) * 0.5) / TOWER_HEIGHT;
-    const { rx, rz, cx } = bitexcoProfile(tMid);
-    const cyl = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.0, yMax - yMin, 24), hitMat);
-    cyl.scale.set(rx + 0.65, 1.0, rz + 0.65);
-    cyl.position.set(cx, (yMin + yMax) * 0.5, 0);
-    cyl.userData.floorId = fl.id;
-    group.add(cyl);
-    hitMeshes.push(cyl);
+  // Invisible bands that catch the mouse, one per floor
+  const hitMeshes = [], hitMaterial = new THREE.MeshBasicMaterial({ visible: false });
+  const addHit = (id, rx, h, rz, x, y) => {
+    const mesh = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, h, 24), hitMaterial);
+    mesh.scale.set(rx, 1, rz);
+    mesh.position.set(x, y, 0);
+    mesh.userData.floorId = id;
+    hitMeshes.push(mesh);
+    group.add(mesh);
+  };
+  for (const { id, band } of FLOORS) {
+    if (!band) continue; // basements are under the street
+    const y = (band[0] + band[1]) / 2, { rx, rz, cx } = profile(y / TOWER_HEIGHT);
+    addHit(id, rx + 0.65, band[1] - band[0], rz + 0.65, cx, y);
   }
-  const padHit = new THREE.Mesh(new THREE.CylinderGeometry(hRadius + 0.8, hRadius + 0.8, 2.4, 24), hitMat);
-  padHit.position.set(padCenterX, HELIPAD_Y, 0);
-  padHit.userData.floorId = 52;
-  group.add(padHit);
-  hitMeshes.push(padHit);
+  addHit(52, pad.radius, 1.6, pad.radius, pad.x, HELIPAD_Y);
 
-  // Dynamic hover contour rings
-  const highlightGroup = new THREE.Group();
-  highlightGroup.visible = false;
-  const hlMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.92 });
-  const hlBandMat = new THREE.MeshBasicMaterial({
-    color: 0x38bdf8,
-    transparent: true,
-    opacity: 0.20,
-    side: THREE.DoubleSide,
-    depthWrite: false,
-  });
-  group.add(highlightGroup);
-
-  // target: { key, accent, bands: [[yMin, yMax], ...] } or null to clear
-  let currentHighlighted = null;
-  function setHighlight(target) {
-    const key = target ? target.key : null;
-    if (key === currentHighlighted) return;
-    currentHighlighted = key;
-    while (highlightGroup.children.length > 0) highlightGroup.children.pop().geometry.dispose();
-    highlightGroup.visible = !!target;
-    if (!target) return;
-    hlMat.color.set(target.accent);
-    hlBandMat.color.set(target.accent);
-
-    for (const [yMin, yMax] of target.bands) {
-      const t0 = THREE.MathUtils.clamp(yMin / TOWER_HEIGHT, 0.005, 0.972);
-      const t1 = Math.min(0.985, yMax / TOWER_HEIGHT);
-      for (const t of [t0, t1]) {
-        const curve = new THREE.CatmullRomCurve3(buildCurveRingPoints(t, 0.30, 64), true);
-        highlightGroup.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 64, 0.13, 6, true), hlMat));
+  // ---- Outline of the floors under the mouse, drawn once per layout ----
+  const highlights = new Map();
+  let shown = null;
+  function highlightOf({ key, accent, bands }) {
+    if (!highlights.has(key)) {
+      const lines = [], sheets = [];
+      for (const [y0, y1] of bands) {
+        const t0 = Math.max(0.005, y0 / TOWER_HEIGHT), t1 = Math.min(0.995, y1 / TOWER_HEIGHT), low = contour(t0, 0.3), high = contour(t1, 0.3);
+        for (const ring of [low, high]) lines.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(ring.slice(0, -1), true), AROUND, 0.1, 8, true));
+        const position = low.flatMap((p, i) => [p.x, p.y, p.z, high[i].x, high[i].y, high[i].z]), index = [];
+        for (let i = 0; i < AROUND; i++) index.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
+        sheets.push(new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute(position, 3)).setIndex(index));
       }
-      const ptsBot = buildCurveRingPoints(t0, 0.28, 56);
-      const ptsTop = buildCurveRingPoints(t1, 0.28, 56);
-      const pos = [], idx = [];
-      for (let i = 0; i < ptsBot.length; i++) {
-        pos.push(ptsBot[i].x, ptsBot[i].y, ptsBot[i].z, ptsTop[i].x, ptsTop[i].y, ptsTop[i].z);
-      }
-      for (let i = 0; i < ptsBot.length - 1; i++) {
-        const p = i * 2;
-        idx.push(p, p + 1, p + 2, p + 1, p + 3, p + 2);
-      }
-      const bandGeom = new THREE.BufferGeometry();
-      bandGeom.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
-      bandGeom.setIndex(idx);
-      highlightGroup.add(new THREE.Mesh(bandGeom, hlBandMat));
+      const glow = { color: accent, transparent: true, fog: false };
+      const look = new THREE.Group().add(
+        new THREE.Mesh(mergeGeometries(lines), new THREE.MeshBasicMaterial({ ...glow, opacity: 0.95 })),
+        new THREE.Mesh(mergeGeometries(sheets), new THREE.MeshBasicMaterial({ ...glow, opacity: 0.26, side: THREE.DoubleSide, depthWrite: false })));
+      highlights.set(key, look);
+      group.add(look);
     }
+    return highlights.get(key);
   }
 
   return {
     group,
     hitMeshes,
-    facadeMat,
-    setHighlight,
-    update(time, mood) {
-      const attr = flagGeom.attributes.position;
-      for (let i = 0; i < attr.count; i++) {
-        const bx = flagBasePos[i * 3];
-        const by = flagBasePos[i * 3 + 1];
-        attr.setZ(i, Math.sin(bx * 3.1 - time * 5.2 + by * 0.7) * (bx / 2.1) * 0.20);
-      }
-      attr.needsUpdate = true;
-      flagGeom.computeVertexNormals();
-
-      const blink = Math.sin(time * 3.4) > 0.25 ? 1.0 : 0.12;
-      beaconMat.emissiveIntensity = blink * 2.8 * (mood.beaconBoost || 1.0);
+    // target: { key, accent, bands: [[yMin, yMax], ...] } or null to clear
+    setHighlight(target) {
+      if ((target?.key ?? null) === (shown?.key ?? null)) return;
+      if (shown) highlightOf(shown).visible = false;
+      shown = target;
+      if (shown) highlightOf(shown).visible = true;
+    },
+    setReflections(texture) {
+      if (!facade.envMap) facade.needsUpdate = true;
+      facade.envMap = texture;
     },
     setMood(mood) {
-      facadeMat.emissiveIntensity = mood.windowEmissive;
-      facadeMat.envMapIntensity = mood.envIntensity * 1.45;
-      crownGlowMat.emissiveIntensity = mood.windowEmissive * 0.6 + 0.18;
-      lobbyGlowMat.emissiveIntensity = 0.35 + mood.windowEmissive * 0.75;
-      markerMat.emissiveIntensity = 1.2 + mood.beaconBoost * 0.85;
+      facade.emissiveIntensity = mood.windowEmissive;
+      facade.envMapIntensity = mood.glass;
+      rimLight.emissiveIntensity = 0.1 + mood.windowEmissive * 1.5;
+      lobbyLight.emissiveIntensity = 0.25 + mood.windowEmissive * 1.1;
+    },
+    update(time, mood, dt) {
+      pad.flag.wave(time);
+      pad.rotor.rotation.y += dt * 6.2;
+      // Swells and fades instead of switching on and off
+      const beat = Math.max(0, Math.sin(time * 2.6)) ** 3;
+      beaconLight.emissiveIntensity = (0.15 + beat * 3.2) * mood.beaconBoost;
     },
   };
 }

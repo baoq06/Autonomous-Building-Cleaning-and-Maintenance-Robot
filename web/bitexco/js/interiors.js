@@ -3,7 +3,7 @@
 
 import * as THREE from "three";
 import { floorCode, FLOOR_MAP, FLOORS, ROBOT_SPECS } from "./config.js";
-import { PERSON_LOOKS } from "../../models/js/crew3d.js";
+import { HIP, PERSON_LOOKS } from "../../models/js/crew3d.js";
 import { createFurnisher } from "./furnish.js";
 import { makeMat, mkFlag, mkPersonIndoor, mkRobot, mkWetSign } from "./furniture.js";
 import { cellToPos, FloorGrid, keyOf, nearestCell, RX, RZ, sameCell } from "./grid.js";
@@ -59,17 +59,21 @@ function addShell(group, plan) {
   group.add(new THREE.Mesh(wall, concrete
     ? new THREE.MeshStandardMaterial({ color: 0x7d8792, roughness: 0.9, side: THREE.DoubleSide })
     : new THREE.MeshPhysicalMaterial({ color: 0x9bd2f2, roughness: 0.08, metalness: 0.12, transparent: true, opacity: 0.28, side: THREE.DoubleSide, depthWrite: false })));
-  const posts = new THREE.InstancedMesh(new THREE.BoxGeometry(0.14, WALL_HEIGHT + 0.12, 0.14),
-    concrete ? makeMat(0x59626d, 0.5, 0.1) : makeMat(0x475569, 0.35, 0.78), 11);
-  for (let i = 0; i <= 10; i++) {
-    const a = Math.PI + (i / 10) * Math.PI;
-    posts.setMatrixAt(i, new THREE.Matrix4().makeTranslation(Math.cos(a) * RX, WALL_HEIGHT * 0.5, Math.sin(a) * RZ));
+  // Its frame: a post every tenth of the wall with a thin one between, a sill and a head rail
+  const frame = concrete ? makeMat(0x59626d, 0.6, 0.1) : makeMat(0x56616e, 0.4, 0.55), POSTS = 20;
+  const posts = new THREE.InstancedMesh(new THREE.BoxGeometry(1, WALL_HEIGHT, 0.14), frame, POSTS + 1);
+  for (let i = 0; i <= POSTS; i++) {
+    const a = Math.PI + (i / POSTS) * Math.PI, matrix = new THREE.Matrix4().makeRotationY(Math.atan2(Math.cos(a) / RX, Math.sin(a) / RZ));
+    posts.setMatrixAt(i, matrix.scale(new THREE.Vector3(i % 2 ? 0.05 : 0.13, 1, 1)).setPosition(Math.cos(a) * RX, WALL_HEIGHT / 2, Math.sin(a) * RZ));
   }
+  posts.castShadow = true;
   group.add(posts);
-
-  const light = new THREE.PointLight(0xffe9c7, 6.5, 42, 1.8);
-  light.position.set(0, 7.2, 2.0);
-  group.add(light);
+  for (const [y, height, half] of [[0, 0.1, 0.09], [WALL_HEIGHT - 0.04, 0.12, 0.1]]) {
+    const band = new THREE.Shape().absellipse(0, 0, RX + half, RZ + half, 0, Math.PI).absellipse(0, 0, RX - half, RZ - half, Math.PI, 0, true);
+    const rail = new THREE.Mesh(new THREE.ExtrudeGeometry(band, { depth: height, bevelEnabled: false, curveSegments: 60 }).rotateX(-Math.PI / 2), frame);
+    rail.position.y = y;
+    group.add(rail);
+  }
 }
 
 // ---- Grid overlay (key G) ----
@@ -196,7 +200,7 @@ function buildLayout(layoutId) {
   const people = plan.people.map(({ shirt, path }, i) => {
     const person = mkPersonIndoor(shirt, i % PERSON_LOOKS);
     group.add(person.group);
-    return { ...person, path, idx: 0, active: true, cell: null, next: null, heading: null, wait: 0, x: 0, z: 0, speed: path ? 1.45 : 1.2 + (i % 3) * 0.2, phase: i };
+    return { ...person, path, idx: 0, active: true, cell: null, next: null, heading: null, wait: 0, x: 0, z: 0, speed: path ? 1.45 : 1.2 + (i % 3) * 0.2, phase: i, stride: 0 };
   });
   const stains = plan.dirt === false ? [] : Array.from({ length: DIRT_MAX }, mkStain);
   const puddles = [mkPuddle(), mkPuddle()];
@@ -282,6 +286,7 @@ function buildLayout(layoutId) {
       this.dirt = open.splice(0, stains.length ? DIRT_MAX - Math.floor(rand() * 4) : 0);
       stains.forEach((stain, i) => {
         stain.visible = i < this.dirt.length;
+        stain.material.opacity = stain.userData.opacity = 1;
         if (!stain.visible) return;
         const [x, z] = cellToPos(this.dirt[i]);
         stain.position.set(x, stain.position.y, z);
@@ -312,9 +317,12 @@ function buildLayout(layoutId) {
       };
     },
 
-    // Hides the stains on the cells a cleaning robot has already driven over
+    // The stains on the cells a cleaning robot has already driven over fade away
     setCleaned(keys) {
-      this.dirt.forEach((cell, i) => { stains[i].visible = !keys.has(keyOf(cell)); });
+      this.dirt.forEach((cell, i) => { stains[i].userData.opacity = keys.has(keyOf(cell)) ? 0 : 1; });
+    },
+    fadeStains(dt) {
+      for (const { userData, material } of stains) material.opacity += (userData.opacity - material.opacity) * (1 - Math.exp(-dt * 8));
     },
 
     setGridVisible(v) {
@@ -331,18 +339,26 @@ function buildLayout(layoutId) {
       }
       for (const p of people) {
         if (!p.active) continue;
-        if (p.wait > 0) { p.wait -= dt; for (const limb of [p.lLeg, p.rLeg, p.lArm, p.rArm]) limb.rotation.x = 0; continue; }
-        const target = targetOf(p);
-        if (!target) continue;
-        const dx = target[0] - p.x, dz = target[1] - p.z, d = Math.hypot(dx, dz), step = p.speed * dt;
-        if (d <= step) { [p.x, p.z] = target; arrive(p); }
-        else { p.x += (dx / d) * step; p.z += (dz / d) * step; p.group.rotation.y = Math.atan2(dx, dz); }
-        p.group.position.set(p.x, 0, p.z);
-        p.phase += dt * 6.5;
-        p.lLeg.rotation.x = Math.sin(p.phase) * 0.36;
+        if (p.wait > 0) p.wait -= dt;
+        const target = p.wait > 0 ? null : targetOf(p);
+        p.stride += ((target ? 1 : 0) - p.stride) * (1 - Math.exp(-dt * 9)); // the limbs come to rest instead of snapping
+        if (target) p.phase += dt * p.speed * 4.9; // in step with the ground, so the feet do not slide
+        p.lLeg.rotation.x = Math.sin(p.phase) * 0.36 * p.stride;
         p.rLeg.rotation.x = -p.lLeg.rotation.x;
         p.lArm.rotation.x = p.rLeg.rotation.x * 0.8; // an arm swings with the opposite leg
         p.rArm.rotation.x = p.lLeg.rotation.x * 0.8;
+        p.group.position.y = HIP[1] * (Math.cos(p.lLeg.rotation.x) - 1); // both feet stay down when the legs are apart
+        if (!target) continue;
+        const dx = target[0] - p.x, dz = target[1] - p.z, d = Math.hypot(dx, dz), step = p.speed * dt;
+        if (d <= step) { [p.x, p.z] = target; arrive(p); }
+        else {
+          p.x += (dx / d) * step;
+          p.z += (dz / d) * step;
+          const turn = Math.atan2(dx, dz) - p.group.rotation.y; // the short way round, not all at once
+          p.group.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * (1 - Math.exp(-dt * 10));
+        }
+        p.group.position.x = p.x;
+        p.group.position.z = p.z;
       }
       for (const { mat, offset } of furnisher.leds) {
         const on = Math.sin(time * 5.0 + offset) > 0;
@@ -359,20 +375,25 @@ function buildLayout(layoutId) {
 export function createInteriorManager() {
   const root = new THREE.Group();
   const built = {};
+  const lamp = new THREE.PointLight(0xffe2ba, 1, 46, 1.4); // warm light, far enough forward that its reflection misses the floor
+  lamp.position.set(0, 9.5, 8.5);
+  root.add(lamp);
+  root.visible = false;
   return {
     root,
     active: null,
+    setLamp(power) { lamp.intensity = power; },
     open(floorId) {
       const { id } = FLOOR_MAP[floorId].layout;
       if (!built[id]) root.add((built[id] = buildLayout(id)).group);
       this.close();
       this.active = built[id];
       this.active.setFloor(floorId);
-      this.active.group.visible = true;
+      this.active.group.visible = root.visible = true;
       return this.active;
     },
     close() {
-      if (this.active) this.active.group.visible = false;
+      if (this.active) this.active.group.visible = root.visible = false;
       this.active = null;
     },
   };

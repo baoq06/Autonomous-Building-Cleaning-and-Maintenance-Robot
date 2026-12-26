@@ -3,11 +3,11 @@
 
 import { PERSON_LOOKS } from "../../models/js/crew3d.js";
 import { LAYOUTS, layoutCode } from "./config.js";
-import { mkArea, mkBlock } from "./furniture.js";
+import { mkArea, mkBlock, mkPipe } from "./furniture.js";
 import { PLANS } from "./layouts.js";
 
 // Paint on the floor and pipes are cut to size for one place, so they are not models
-const NOT_MODELS = new Set([mkArea, mkBlock]);
+const NOT_MODELS = new Set([mkArea, mkBlock, mkPipe]);
 
 // Kind of an entry of danh-sach.json: name of the .glb file, or of the function in furniture.js that draws it.
 // The robots share one function, there the type follows after a colon: "mkRobot:quiet_clean".

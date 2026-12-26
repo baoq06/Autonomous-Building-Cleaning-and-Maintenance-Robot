@@ -122,7 +122,7 @@ export function picture(b, name, w, h, m, draw, glow = 0.25, clear = false) {
     draw(canvas.getContext('2d'), canvas.width, canvas.height);
     const map = new THREE.CanvasTexture(canvas);
     map.colorSpace = THREE.SRGBColorSpace;
-    map.anisotropy = 4;
+    map.anisotropy = 8;
     MAT[key] = std('#ffffff', 0.6, 0, { map, emissive: '#ffffff', emissiveMap: map, emissiveIntensity: glow, ...(clear ? { transparent: true, depthWrite: false } : {}) });
   }
   return b.add(key, new THREE.PlaneGeometry(w, h), m);

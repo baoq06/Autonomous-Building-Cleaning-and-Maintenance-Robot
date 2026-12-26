@@ -7,11 +7,13 @@
 
 import * as THREE from "three";
 import { Batch, MAT } from "../../js/batch.js";
+import { rod } from "../../models/js/office3d.js";
 import { FLAG_AT, flag_pole, HIP, person_arm, person_body, person_leg, ROBOTS, SHOULDER } from "../../models/js/crew3d.js";
 import { TOWN } from "../../models/js/town3d.js";
 import { WORK } from "../../models/js/work3d.js";
 import { ROBOT_SPECS } from "./config.js";
 import { CELL_D, CELL_W } from "./grid.js";
+import { mergeParts, partsOf } from "./merge.js";
 import { createVietnamFlagTexture } from "./textures.js";
 
 // Same look = same material, so a floor can be merged into a few draw calls
@@ -34,6 +36,14 @@ function model(draw, ...args) {
     known.set(look, batch.build());
   }
   return known.get(look).clone();
+}
+
+// The same for a part that moves by itself, in as few meshes as possible. Its shirt keeps its own material.
+const compact = new Map();
+function movingModel(draw, ...args) {
+  const key = `${draw.name}|${JSON.stringify(args)}`;
+  if (!compact.has(key)) compact.set(key, new THREE.Group().add(...mergeParts(partsOf(model(draw, ...args)), new Set([MAT.m3Shirt]))));
+  return compact.get(key).clone();
 }
 
 // ---- Car park ----
@@ -105,7 +115,7 @@ export const mkWetSign = () => model(TOWN.wet_sign);
 // lidarRing lies around the robot on the floor, interiors.js makes it pulse
 export function mkRobot(type) {
   const { body, trim, ring } = ROBOT_SPECS[type];
-  const group = model(ROBOTS[type], body, trim);
+  const group = movingModel(ROBOTS[type], body, trim);
   const lidarRing = new THREE.Mesh(
     new THREE.RingGeometry(0.68, 0.78, 48),
     new THREE.MeshBasicMaterial({ color: ring, transparent: true, opacity: 0.68, side: THREE.DoubleSide }),
@@ -120,13 +130,13 @@ export function mkRobot(type) {
 export function mkPersonIndoor(shirtColor, look = 0) {
   const shirt = makeMat(shirtColor, 0.85, 0.02, {}); // its own material, the colour changes from floor to floor
   const limb = (draw, args, x, y) => {
-    const object = model(draw, ...args);
+    const object = movingModel(draw, ...args);
     object.position.set(x, y, 0);
     return object;
   };
   const lLeg = limb(person_leg, [look], -HIP[0], HIP[1]), rLeg = limb(person_leg, [look], HIP[0], HIP[1]);
   const lArm = limb(person_arm, [-1, look], -SHOULDER[0], SHOULDER[1]), rArm = limb(person_arm, [1, look], SHOULDER[0], SHOULDER[1]);
-  const group = new THREE.Group().add(model(person_body, look), lLeg, rLeg, lArm, rArm);
+  const group = new THREE.Group().add(movingModel(person_body, look), lLeg, rLeg, lArm, rArm);
   group.traverse((o) => { if (o.material === MAT.m3Shirt) o.material = shirt; });
   return { group, lLeg, rLeg, lArm, rArm, shirt };
 }
@@ -210,10 +220,32 @@ export function mkArea({ kind, rows, cols, color }) {
   return new THREE.Group().add(mesh);
 }
 
-// Pipes and painted lines
+// Painted lines
 export function mkBlock(w, h, d, y, color, roughness = 0.6, metalness = 0.06) {
   const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), makeMat(color, roughness, metalness));
   mesh.position.y = y;
   mesh.castShadow = mesh.receiveShadow = true;
   return new THREE.Group().add(mesh);
+}
+
+// Pipe of radius r through the points [x, y, z]: rounded elbows, a flange at both ends and a joint every two metres.
+// first: distance of the first flange from the start, more than the radius of the pipe this one branches off from
+export function mkPipe(mat, r, points, first = 0.03) {
+  const batch = new Batch(), at = points.map((p) => new THREE.Vector3(...p)), bend = r * 2;
+  const collar = (p, along, wide, long) => rod(batch, "m3SteelLight", r * wide, p.clone().addScaledVector(along, -long / 2).toArray(), p.clone().addScaledVector(along, long / 2).toArray(), 20);
+  for (let i = 0; i < at.length - 1; i++) {
+    const along = at[i + 1].clone().sub(at[i]).normalize();
+    const from = at[i].clone().addScaledVector(along, i ? bend : 0), to = at[i + 1].clone().addScaledVector(along, i < at.length - 2 ? -bend : 0);
+    const length = from.distanceTo(to), joints = Math.round(length / 2);
+    rod(batch, mat, r, from.toArray(), to.toArray(), 20);
+    for (let k = 1; k < joints; k++) collar(from.clone().lerp(to, k / joints), along, 1.22, 0.07);
+    if (!i) collar(from.clone().addScaledVector(along, first), along, 1.5, 0.05);
+    if (i === at.length - 2) { collar(to.clone().addScaledVector(along, -0.03), along, 1.5, 0.05); continue; }
+    const next = at[i + 2].clone().sub(at[i + 1]).normalize();
+    const elbow = new THREE.QuadraticBezierCurve3(to, at[i + 1], at[i + 1].clone().addScaledVector(next, bend));
+    batch.add(mat, new THREE.TubeGeometry(elbow, 8, r, 20), new THREE.Matrix4());
+    collar(elbow.v0, along, 1.16, 0.03);
+    collar(elbow.v2, next, 1.16, 0.03);
+  }
+  return batch.build();
 }
