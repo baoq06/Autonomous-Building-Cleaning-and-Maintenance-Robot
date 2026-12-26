@@ -1,13 +1,13 @@
-// Furniture plans built from web/models: the lobby (T1) and the open office (T7-T26).
+// Furniture plans built from web/models, one per layout id of config.js (see PLANS at the end).
 // Everything is lined up with the 14 x 10 cell grid (grid.js) so that aisles are exactly one cell wide.
 //
 // A plan gets a furnisher and returns { labels, robots, people, isRestricted, sign }:
 //   robots: home is the cell a robot waits on; people: routes that stay clear of the furniture;
 //   sign: where the floor number goes.
+// Which model is used on which floor is worked out from these plans (usage.js), so there is no list to maintain.
 
 import * as THREE from "three";
-import { CELL_D, CELL_W, GRID_H, GRID_W } from "./grid.js";
-import { createInteriorFloorTextures } from "./textures.js";
+import { CELL_D, CELL_W, GRID_H, GRID_W, RX, RZ } from "./grid.js";
 
 // Centre of row r / column c; .5 is the line between two cells
 const X = (c) => (c - (GRID_W - 1) / 2) * CELL_W;
@@ -28,7 +28,7 @@ function buildCore(f) {
 }
 
 // ------------------------------------------------------------------ T1: lobby and reception
-export function buildLobby(f) {
+function buildLobby(f) {
   const sign = buildCore(f);
 
   // Reception in front of the feature wall, facing the entrance
@@ -91,7 +91,7 @@ export function buildLobby(f) {
   f.rug(0, 7.9, 3.4, 1.5, finish(0x6d747a));
   f.rug(X(4), Z(7.5), 5.0, 3.2, finish(0x8d9aa0));
   f.rug(X(10.5), 5.0, 6.6, 4.4, finish(0xa89a86));
-  f.rug(6.45, -6.0, 5.2, 4.9, finish(0xffffff, 0.65, { map: createInteriorFloorTextures("hazard").map }));
+  f.rug(6.45, -6.0, 5.2, 4.9, finish(0xffffff, 0.65, { map: f.texture("hazard") }));
   const brass = finish(0x9a7a45, 0.35, { metalness: 0.55 }), stone = finish(0x6f6a62, 0.4);
   for (let i = 0; i < 8; i++) {
     const petal = new THREE.Shape();
@@ -146,7 +146,7 @@ function deskPod(f, x, z) {
   }
 }
 
-export function buildOpenOffice(f) {
+function buildOpenOffice(f) {
   const sign = buildCore(f);
 
   const carpets = [finish(0x7f909c), finish(0x8c9a8d), finish(0xa0958a)];
@@ -173,7 +173,7 @@ export function buildOpenOffice(f) {
   f.place("recycle_bin", 10.0, -6.3);
 
   // Pantry
-  f.rug(7.4, 4.95, 8.4, 3.9, finish(0xffffff, 0.6, { map: createInteriorFloorTextures("oak").map }));
+  f.rug(7.4, 4.95, 8.4, 3.9, finish(0xffffff, 0.6, { map: f.texture("oak") }));
   f.place("kitchen_counter", 11.92, 4.35, -90);
   f.place("fridge", 12.3, 2.4, -90);
   for (const x of [4.35, X(10.5)]) {
@@ -230,3 +230,189 @@ export function buildOpenOffice(f) {
     isRestricted: () => false,
   };
 }
+
+// ------------------------------------------------------------------ T49: Skydeck
+function buildSkydeck(f) {
+  const sign = buildCore(f);
+
+  // A ring of cells along the glass stays free; telescopes and panels stand between it and the window
+  for (const s of [-1, 1]) {
+    const turn = s < 0 ? 0 : 180; // the viewer looks outwards
+    for (const [x, z] of [[-5.7, 8.5], [-1.9, 8.75], [1.9, 8.75], [5.7, 8.5]]) f.place("telescope", x, s * z, turn);
+    for (const [x, z] of [[-3.8, 8.7], [0, 8.9], [3.8, 8.7]]) f.place("view_panel", x, s * z, turn);
+  }
+  f.place("telescope", -8.9, -7.45, 25);
+  f.place("telescope", 8.9, -7.45, -25);
+  f.place("telescope", 14.3, 0.9, -90);
+
+  // Arrival: tickets, queue, information
+  f.place("ticket_counter", -10.75, Z(7.5), 90);
+  f.place("office_chair", -11.75, 4.4, 80);
+  f.place("office_chair", -11.75, 5.5, 100);
+  f.place("queue_barrier", X(1.5), 4.1, 90);
+  f.place("queue_barrier", X(1.5), 5.75, 90);
+  for (const s of [-1, 1]) f.place("info_kiosk", X(2.5), s * 1.65, -90);
+  f.place("charging_dock", ...cell(1, 1));
+  f.place("charging_dock", ...cell(1, 2));
+
+  // Exhibition: city model in the middle, photo spot and history panels behind it
+  f.place("city_model", 0, 0);
+  f.place("photo_backdrop", -5.7, Z(1.5));
+  f.place("exhibit_panel", -0.95, Z(1.5));
+  f.place("exhibit_panel", 1.45, Z(1.5));
+  f.place("exhibit_panel", X(4), 0, 90);
+  f.place("exhibit_panel", X(9), 0, 90);
+  f.place("island_sofa", ...cell(7, 4));
+  f.place("island_sofa", ...cell(7, 6));
+
+  // Souvenir shop
+  f.place("souvenir_table", 5.7, Z(1.5));
+  f.place("souvenir_shelf", 8.72, -5.0, -90);
+  f.place("planter_tree", 10.6, -5.9);
+
+  // Sky Cafe
+  f.place("cafe_counter", 11.75, 4.2, -90);
+  for (const [r, c] of [[7, 8], [7, 10], [8, 9], [8, 11]]) {
+    const [x, z] = cell(r, c);
+    f.place("cafe_table", x, z);
+    for (const s of [-1, 1]) f.place("cafe_chair", x + s * 0.62, z + s * 0.05, -s * 90 + r * 4);
+  }
+  f.place("recycle_bin", 9.8, 6.75, 145);
+
+  for (const [x, z] of [[13.9, -1.6], [-12.9, -4.3], [-13.0, 4.2], [13.6, 2.6], [-8.6, 7.5]]) f.place("planter_tree", x, z);
+
+  f.rug(7.0, 5.0, 9.6, 4.3, finish(0xffffff, 0.6, { map: f.texture("oak") }));
+  f.rug(5.9, Z(1.5) + 0.05, 5.0, 3.0, finish(0xffffff, 0.6, { map: f.texture("terrazzo") }));
+  f.rug(0, 0, 5.0, 3.9, finish(0x8796a3));
+  f.rug(-5.7, -3.75, 4.2, 1.9, finish(0x8796a3));
+  f.rug(X(5), Z(7), 6.6, 2.9, finish(0x6f8a8c));
+
+  return {
+    sign,
+    labels: [
+      { text: "Sa bàn thành phố", pos: [0, 2.2, -1.5] },
+      { text: "Đài quan sát phía Bắc", pos: [0, 2.5, -8.0] },
+      { text: "Đài quan sát phía Nam", pos: [0, 2.2, 8.0] },
+      { text: "Góc chụp ảnh", pos: [-5.7, 3.0, -3.8] },
+      { text: "Quầy lưu niệm", pos: [6.2, 2.4, -3.4] },
+      { text: "Sky Cafe", pos: [6.65, 2.1, 5.6] },
+      { text: "Quầy vé", pos: [-9.4, 2.0, 5.0] },
+      { text: "Sảnh thang máy", pos: [-10.2, 2.2, 0.6] },
+      { text: "Trạm sạc Robot", pos: [-9.5, 2.0, -5.6] },
+    ],
+    robots: [
+      { type: "quiet_clean", home: cell(1, 1) },
+      { type: "heavy_clean", home: cell(1, 2) },
+    ],
+    people: [
+      { shirt: 0xec4899, path: walk([-7.4, -7.4 + 0.3], [6.6, -7.4 + 0.3]) },
+      { shirt: 0xf59e0b, path: walk([-6.4, 7.5], [6.4, 7.5]) },
+      { shirt: 0x3b82f6, path: walk([-10.4, Z(3)], [X(8), Z(3)], [X(8), Z(6)], [-8.4, Z(6)]) },
+      { shirt: 0x10b981, path: walk([-5.7, Z(2) + 0.4], [-5.7, Z(3)], [X(5), Z(3)]) },
+      { shirt: 0xf8fafc, path: walk([10.4, 2.4], [10.4, 5.6]) },
+      { shirt: 0x8b5cf6, path: walk([X(10), Z(3)], [X(10), Z(6)]) },
+    ],
+    isRestricted: () => false,
+  };
+}
+
+// ------------------------------------------------------------------ T52: Sky Bar and helipad
+const PAD_X = RX + 5.6; // centre of the landing pad, off the east side of the floor
+const DECK_X = 7.6;     // glass line between the bar and the open deck
+
+function buildHelipad(f) {
+  const sign = buildCore(f);
+
+  // Bar: shelf, staff aisle, counter, stools
+  const barX = X(4.5);
+  f.place("bar_shelf", barX, -6.6);
+  f.place("bar_counter", barX, -4.9);
+  for (let i = 0; i < 6; i++) f.place("bar_stool", barX - 1.85 + i * 0.74, -4.2, i * 9);
+  // Music
+  f.place("dj_booth", X(7.5), -6.0);
+  f.place("dance_floor", X(7.5), -3.45);
+  // Standing tables
+  for (const [r, c] of [[1, 10], [3, 10], [5, 5], [5, 8], [4, 3]]) {
+    const [x, z] = cell(r, c);
+    f.place("cocktail_table", x, z);
+    for (const s of [-1, 1]) f.place("bar_stool", x + s * 0.56, z + s * 0.08, s * 20);
+  }
+
+  // Lounges
+  f.place("sofa", X(4) - 1.6, Z(7.5), 90);
+  f.place("sofa", X(4) + 1.6, Z(7.5), -90);
+  f.place("coffee_table", X(4), Z(7.5), 90);
+  f.place("floor_lamp", X(4) - 1.2, 6.65, 20);
+  f.place("corner_sofa", X(8.5), 4.2);
+  f.place("coffee_table", X(8.5), 6.12);
+  f.place("floor_lamp", X(9.5) + 0.35, 3.45, 180);
+  f.place("lounge_chair", -10.9, 5.6, 115);
+  f.place("lounge_chair", -11.2, 4.1, 70);
+
+  // Arrival
+  f.place("host_stand", X(2.5), -1.65, -90);
+  f.place("planter_box", X(2.5), 3.4, 90);
+  f.place("queue_barrier", X(2.5), -3.45, 90);
+  f.place("charging_dock", ...cell(1, 1));
+  f.place("charging_dock", ...cell(1, 2));
+  f.place("high_table", 0, 8.75);
+  for (const dx of [-0.48, 0.48]) f.place("bar_stool", dx, 8.2);
+  for (const [x, z] of [[-12.9, -4.3], [-8.4, 7.6], [4.6, -8.5], [-5.2, 8.6], [5.6, 8.3]]) f.place("planter_tree", x, z);
+
+  // Open deck, staff only. One gate in the glass line.
+  f.wall([DECK_X, -8.35], [DECK_X, 0], { glass: true });
+  f.wall([DECK_X, 1.65], [DECK_X, 8.35], { glass: true });
+  f.place("safety_cabinet", 8.55, -7.35);
+  f.place("planter_tree", 10.6, -5.9);
+  f.place("ground_cart", ...cell(1, 11), 20);
+  f.place("charging_dock", ...cell(7, 11), 90);
+  f.place("planter_bench", 11.35, Z(7.5));
+  for (const degrees of [17, 24.5, 32.5, 41.5, 51.5]) { // railing follows the curved edge
+    const a = THREE.MathUtils.degToRad(degrees), x = Math.cos(a) * (RX - 0.35), z = Math.sin(a) * (RZ - 0.35);
+    f.place("safety_rail", x, z, THREE.MathUtils.radToDeg(Math.atan2(-Math.cos(a) * RZ, -Math.sin(a) * RX)));
+  }
+
+  // Landing pad. Its deck is 0.7 above its own base, so it is sunk to floor level.
+  f.box("m3Slate", [RX - 3, PAD_X - 5.5], [-0.72, 0.004], [-3.1, 3.1], { solid: false });
+  f.place("helipad", PAD_X, 0, 90, { y: -0.69 });
+  f.place("helicopter", PAD_X, 0, -70, { y: 0.02 });
+  const turn = THREE.MathUtils.degToRad(-70);
+  f.spin("helicopter_rotor", PAD_X + Math.sin(turn) * 1.35, 3.02, Math.cos(turn) * 1.35);
+  f.place("windsock", PAD_X - 3.6, -5.0, 0, { y: 0.02 });
+
+  f.rug((DECK_X + RX) / 2, 0, RX - DECK_X - 0.1, 19, finish(0xffffff, 0.9, { map: f.texture("concrete") }));
+  f.rug(barX, -4.6, 6.0, 5.2, finish(0x3a3f4a));
+  f.rug(X(4), Z(7.5), 5.0, 3.2, finish(0x5b4a5c));
+  f.rug(X(8.5), 5.0, 4.4, 4.2, finish(0x51606b));
+  f.rug(X(10.9), Z(5), 0.9, 1.6, finish(0xd9a92f, 0.7), { y: 0.02 });
+
+  return {
+    sign,
+    labels: [
+      { text: "Sky Bar", pos: [barX, 2.9, -3.6] },
+      { text: "Sàn nhạc", pos: [X(7.5), 2.2, -3.4] },
+      { text: "Khu VIP phía Tây", pos: [X(4), 1.9, 5.0] },
+      { text: "Khu VIP phía Đông", pos: [X(8.5), 1.9, 5.0] },
+      { text: "Sảnh thang máy", pos: [-10.2, 2.2, 0.6] },
+      { text: "Trạm sạc Robot", pos: [-9.5, 2.0, -5.6] },
+      { text: "Sân chờ trực thăng (Hạn chế)", pos: [10.6, 2.0, 1.6], restricted: true },
+      { text: "Helipad Bitexco (H)", pos: [PAD_X, 4.6, 0], restricted: true },
+    ],
+    robots: [
+      { type: "maint_bot", home: cell(7, 11) },
+      { type: "quiet_clean", home: cell(1, 1) },
+      { type: "heavy_clean", home: cell(1, 2) },
+    ],
+    people: [
+      { shirt: 0x3b82f6, path: walk([-10.4, Z(5)], [X(4), Z(5)], [X(4), Z(3)], [X(9), Z(3)]) },
+      { shirt: 0xec4899, path: walk([X(7), Z(2)], [X(8), Z(3)]) },
+      { shirt: 0x1f2937, path: walk([barX - 2, Z(1)], [barX + 2, Z(1)]) },
+      { shirt: 0xf59e0b, path: walk([X(4), Z(6)], [X(10), Z(6)]) },
+      { shirt: 0xf97316, path: walk([X(11), Z(5)], [PAD_X - 6, 1.2]) },
+    ],
+    isRestricted: (x) => x > DECK_X,
+    flag: [PAD_X + 6.9, 0], // flagpole on the far side of the pad
+  };
+}
+
+export const PLANS = { lobby: buildLobby, office_open: buildOpenOffice, skydeck: buildSkydeck, helipad: buildHelipad };

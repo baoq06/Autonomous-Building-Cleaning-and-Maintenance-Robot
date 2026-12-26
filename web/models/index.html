@@ -6,7 +6,7 @@
   <title>Bộ model 3D của tòa nhà</title>
   <link rel="icon" href="data:,">
   <style>
-    :root { --side: 250px; }
+    :root { --side: 290px; }
     * { box-sizing: border-box; }
     body { margin: 0; font: 15px/1.5 system-ui, sans-serif; color: #22323a; background: #c9d6db; overflow: hidden; }
     canvas { position: fixed; left: var(--side); top: 0; }
@@ -16,22 +16,29 @@
     button:hover { background: #eef3f4; }
     button[aria-pressed=true] { background: #235c75; color: #fff; }
     button.bad { color: #b3261e; } button.bad[aria-pressed=true] { background: #b3261e; color: #fff; }
+    .id { display: inline-block; min-width: 42px; font-variant-numeric: tabular-nums; color: #5d7079; }
+    button[aria-pressed=true] .id { color: inherit; }
+    label { display: block; margin: 0 10px 10px; font-size: 13px; color: #5d7079; }
+    select { display: block; width: 100%; margin-top: 4px; padding: 6px 8px; font: inherit; font-size: 15px; color: #22323a; background: #fff; border: 1px solid #b9c6cb; border-radius: 6px; }
+    #info dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 14px; margin: 4px 0 0; }
+    #info dt { color: #5d7079; } #info dd { margin: 0; }
     #info { position: fixed; left: calc(var(--side) + 16px); right: 16px; bottom: 16px; width: fit-content; background: #fff; border-radius: 8px; padding: 8px 14px; }
     @media (max-width: 640px) {
       :root { --side: 0px; }
-      aside { inset: 0 0 auto 0; width: auto; padding: 6px; } nav { display: flex; gap: 4px; } h1 { display: none; } button { width: auto; white-space: nowrap; }
+      aside { inset: 0 0 auto 0; width: auto; padding: 6px; } nav { display: flex; gap: 4px; } h1, label { display: none; } button { width: auto; white-space: nowrap; }
     }
   </style>
   <script type="importmap">{ "imports": { "three": "../vendor/three/three.module.js", "three/addons/": "../vendor/three/addons/" } }</script>
 </head>
 <body>
-  <aside><h1>Bộ model 3D</h1><nav id="menu" aria-label="Chọn model"></nav></aside>
+  <aside><h1>Bộ model 3D</h1><label>Đang dùng ở tầng<select id="floor"></select></label><nav id="menu" aria-label="Chọn model"></nav></aside>
   <div id="info" role="status">Đang tải model…</div>
   <script type="module">
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { loadGLB } from './doc-glb.js';
+import { modelUsage } from '../bitexco/js/usage.js';
 
 const $ = (s) => document.querySelector(s), BIG = 20; // mét, lớn hơn thì gần như chắc là sai đơn vị
 const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -60,43 +67,58 @@ controls.maxPolarAngle = Math.PI * 0.49;
 // ------------------------------------------------------------ tải model và xếp thành hàng
 const num = (v) => v.toLocaleString('vi-VN', { maximumFractionDigits: 2 });
 const list = await fetch('danh-sach.json').then((r) => r.json()).catch(() => []);
-const items = await Promise.all(list.map(async ({ file, name }) => {
-  const item = { key: file.replace(/\.glb$/i, ''), name };
+const usage = modelUsage(); // đọc thẳng từ mặt bằng các tầng nên luôn đúng với layout hiện tại
+const items = await Promise.all(list.map(async ({ id, file, name, source }) => {
+  const item = { key: file.replace(/\.glb$/i, ''), id, name, source };
+  item.used = usage.filter((u) => u.counts[item.key]).map((u) => ({ ...u, count: u.counts[item.key] }));
   try {
     item.model = await loadGLB(`glb/${encodeURIComponent(file)}`);
     item.box = new THREE.Box3().setFromObject(item.model);
     if (item.box.isEmpty()) throw new Error('file không có hình nào');
     const s = item.box.getSize(new THREE.Vector3());
     item.big = Math.max(s.x, s.y, s.z) > BIG;
-    item.text = `${name}: ${num(s.x)} × ${num(s.z)} × ${num(s.y)} m (ngang × sâu × cao)`
+    item.text = `${num(s.x)} × ${num(s.z)} × ${num(s.y)} m (ngang × sâu × cao)`
       + (item.big ? '. Quá lớn, kiểm tra lại đơn vị khi xuất file.' : Math.abs(item.box.min.y) > 0.05 ? '. Đáy model chưa nằm trên mặt sàn.' : '');
     item.holder = new THREE.Group().add(item.model);
     scene.add(item.holder);
-  } catch (e) { item.model = null; item.text = `${file}: ${e.message}`; console.error(file, e); }
+  } catch (e) { item.model = null; item.text = `Lỗi: ${e.message}`; console.error(file, e); }
   return item;
 }));
-const good = items.filter((i) => i.model && !i.big), GAP = 0.8;
-const area = good.reduce((a, { box }) => a + (box.max.x - box.min.x + GAP) * (box.max.z - box.min.z + GAP), 0), limit = Math.max(5, Math.sqrt(area) * 1.7);
-let x = 0, z = 0, deep = 0, row = [];
-const closeRow = () => { row.forEach((i) => { i.spot.x -= (x - GAP) / 2; i.spot.z += deep / 2; }); z += deep + GAP; x = deep = 0; row = []; };
-for (const i of good) {
-  const w = i.box.max.x - i.box.min.x, d = i.box.max.z - i.box.min.z;
-  if (x && x + w > limit) closeRow();
-  i.spot = new THREE.Vector3(x - i.box.min.x, 0, -(i.box.min.z + i.box.max.z) / 2 + z);
-  x += w + GAP; deep = Math.max(deep, d); row.push(i);
+// xếp các model đang lọc thành hàng, món cao ở phía sau để không che món thấp
+function arrange(shown) {
+  const GAP = 0.8, good = shown.filter((i) => i.model && !i.big).sort((a, b) => b.box.max.y - a.box.max.y);
+  const area = good.reduce((a, { box }) => a + (box.max.x - box.min.x + GAP) * (box.max.z - box.min.z + GAP), 0), limit = Math.max(5, Math.sqrt(area) * 1.7);
+  let x = 0, z = 0, deep = 0, row = [];
+  const closeRow = () => { row.forEach((i) => { i.spot.x -= (x - GAP) / 2; i.spot.z += deep / 2; }); z += deep + GAP; x = deep = 0; row = []; };
+  for (const i of good) {
+    const w = i.box.max.x - i.box.min.x, d = i.box.max.z - i.box.min.z;
+    if (x && x + w > limit) closeRow();
+    i.spot = new THREE.Vector3(x - i.box.min.x, 0, -(i.box.min.z + i.box.max.z) / 2 + z);
+    x += w + GAP; deep = Math.max(deep, d); row.push(i);
+  }
+  closeRow();
 }
-closeRow();
+
+// ------------------------------------------------------------ lọc theo tầng
+const FILTERS = { all: { name: 'Tất cả model', test: () => true } };
+for (const u of usage) FILTERS[u.layout] = { name: `${u.floors}: ${u.name}`, test: (i) => i.used.some((v) => v.layout === u.layout) };
+FILTERS.unused = { name: 'Chưa dùng ở tầng nào', test: (i) => !i.used.length };
+let shown = items;
+for (const [value, { name, test }] of Object.entries(FILTERS)) $('#floor').append(new Option(`${name} (${items.filter(test).length})`, value));
+$('#floor').onchange = () => { shown = items.filter(FILTERS[$('#floor').value].test); arrange(shown); fillMenu(); show('all'); };
 
 // ------------------------------------------------------------ chọn model
 function show(key) {
   const all = key === 'all', box = new THREE.Box3();
   document.querySelectorAll('#menu button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.key === key));
   for (const i of items) if (i.model) {
-    i.holder.visible = all ? !i.big : i.key === key;
+    i.holder.visible = all ? !i.big && shown.includes(i) : i.key === key;
     i.holder.position.copy(all && i.spot ? i.spot : new THREE.Vector3());
     if (i.holder.visible) box.union(i.box.clone().translate(i.holder.position));
   }
-  $('#info').textContent = !items.length ? 'Chưa có model nào trong danh-sach.json.' : all ? 'Mỗi ô lưới là 1 m, bằng 1 ô của tòa nhà. Kéo để xoay, lăn chuột để phóng to.' : items.find((i) => i.key === key).text;
+  if (!items.length) $('#info').textContent = 'Chưa có model nào trong danh-sach.json.';
+  else if (all) $('#info').textContent = 'Mỗi ô lưới là 1 m. Kéo để xoay, lăn chuột để phóng to. Bấm vào tên để xem ID, nguồn và tầng đang dùng.';
+  else describe(items.find((i) => i.key === key));
   if (box.isEmpty()) return;
   const c = box.getCenter(new THREE.Vector3()), r = box.getSize(new THREE.Vector3()).length() / 2;
   controls.target.copy(c);
@@ -107,11 +129,22 @@ function show(key) {
   Object.assign(sun.shadow.camera, { left: -r * 1.3, right: r * 1.3, top: r * 1.3, bottom: -r * 1.3, near: r * 0.5, far: r * 7 });
   sun.shadow.camera.updateProjectionMatrix();
 }
-for (const i of [{ key: 'all', name: 'Tất cả', model: true }, ...items]) {
-  const b = Object.assign(document.createElement('button'), { textContent: i.model ? i.name : `${i.name} (lỗi)`, className: i.model ? '' : 'bad', onclick: () => { history.replaceState(null, '', `#${encodeURIComponent(i.key)}`); show(i.key); } });
-  b.dataset.key = i.key;
-  $('#menu').append(b);
+const tag = (name, props = {}, ...kids) => { const n = Object.assign(document.createElement(name), props); n.append(...kids); return n; };
+function describe(i) {
+  const floors = i.used.map((u) => `${u.floors} (${u.count} cái${u.floors.includes('–') ? ' mỗi tầng' : ''})`).join(', ') || 'Chưa dùng ở tầng nào';
+  const rows = [['Kích thước', i.text], ['Tầng đang dùng', floors], ['Nguồn', i.source], ['Tên trong mã', i.key]];
+  $('#info').replaceChildren(tag('b', { textContent: `${i.id}: ${i.name}` }), tag('dl', {}, ...rows.flatMap(([k, v]) => [tag('dt', { textContent: k }), tag('dd', { textContent: v })])));
 }
+function fillMenu() {
+  $('#menu').replaceChildren(...[{ key: 'all', name: 'Xem tất cả', model: true }, ...shown].map((i) => {
+    const b = tag('button', { className: i.model ? '' : 'bad', onclick: () => { history.replaceState(null, '', `#${encodeURIComponent(i.key)}`); show(i.key); } },
+      ...(i.id ? [tag('span', { className: 'id', textContent: i.id })] : []), i.model ? i.name : `${i.name} (lỗi)`);
+    b.dataset.key = i.key;
+    return b;
+  }));
+}
+arrange(shown);
+fillMenu();
 function resize() {
   const left = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--side')), w = innerWidth - left;
   renderer.setSize(w, innerHeight);
@@ -120,9 +153,13 @@ function resize() {
 }
 addEventListener('resize', resize);
 resize();
-// link có thể trỏ thẳng tới một model, ví dụ .../models/#sofa
-const wanted = decodeURIComponent(location.hash.slice(1));
-show(items.some((i) => i.key === wanted) ? wanted : 'all');
+// link có thể trỏ thẳng tới một model bằng tên hoặc ID, ví dụ .../models/#sofa hay .../models/#M003
+function openLink() {
+  const wanted = decodeURIComponent(location.hash.slice(1));
+  show(items.find((i) => i.key === wanted || i.id === wanted.toUpperCase())?.key ?? 'all');
+}
+addEventListener('hashchange', openLink);
+openLink();
 renderer.setAnimationLoop(() => { controls.update(); renderer.render(scene, camera); });
   </script>
 </body>

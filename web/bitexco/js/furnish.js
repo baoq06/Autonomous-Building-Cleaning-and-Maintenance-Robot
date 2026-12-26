@@ -5,9 +5,11 @@ import * as THREE from "three";
 import { Batch } from "../../js/batch.js";
 import { FURNITURE } from "../../models/js/furniture3d.js";
 import { OFFICE } from "../../models/js/office3d.js";
+import { PARTS, SKY } from "../../models/js/sky3d.js";
 import { RX, RZ } from "./grid.js";
+import { createInteriorFloorTextures } from "./textures.js";
 
-const MODELS = { ...FURNITURE, ...OFFICE };
+const MODELS = { ...FURNITURE, ...OFFICE, ...SKY, ...PARTS };
 
 // Heights a robot can bump into, same limits as collectSolids in grid.js
 const LOW = 0.12, HIGH = 1.3;
@@ -67,9 +69,22 @@ export function createFurnisher(group) {
   const placed = new Map(); // kind -> matrices
   const built = new Batch(); // walls and other one-off boxes
   const solids = [];
+  const spinning = []; // objects the floor keeps turning
 
   const furnisher = {
     solids,
+    spinning,
+
+    // Pattern of the floor textures (textures.js) for use in a rug material
+    texture: (kind) => createInteriorFloorTextures(kind).map,
+
+    // A moving part, turning about its own vertical axis
+    spin(part, x, y, z) {
+      const object = new THREE.Group().add(...prototype(part).meshes.map((mesh) => mesh.clone()));
+      object.position.set(x, y, z);
+      group.add(object);
+      spinning.push(object);
+    },
 
     // y > 0 puts the model on top of something, which is already in the way
     place(kind, x, z, degrees = 0, { y = 0, solid = y === 0 } = {}) {

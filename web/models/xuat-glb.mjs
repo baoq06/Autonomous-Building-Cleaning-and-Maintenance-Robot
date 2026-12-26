@@ -8,6 +8,7 @@ const { mergeVertices } = await import('three/addons/utils/BufferGeometryUtils.j
 const { Batch, MAT } = await import('../js/batch.js');
 const { FURNITURE } = await import('./js/furniture3d.js');
 const { OFFICE } = await import('./js/office3d.js');
+const { SKY, PARTS, ROTOR_AT } = await import('./js/sky3d.js');
 const { drawVacuum, drawWheel, WHEELS } = await import('./js/vacuum3d.js');
 const { drawMopBody, drawMopWheel, MOP_WHEELS } = await import('./js/mop3d.js');
 const { drawMaintenanceBody, drawMaintenanceWheel, MAINT_WHEELS } = await import('./js/maintenance3d.js');
@@ -50,8 +51,8 @@ function glb(name, parts) { // parts: [{ name, group, at }]
 }
 const build = (draw) => { const b = new Batch(); draw(b); return b.build(); };
 mkdirSync(new URL('glb/', root), { recursive: true });
-const { gate_cabinet, gate_wings, ...office } = OFFICE; // hai mảnh này đã có trong speed_gate
-for (const [kind, draw] of Object.entries({ ...FURNITURE, ...office })) glb(kind, [{ name: `${kind}_mesh`, group: build((b) => draw(b)) }]);
+const parts = { helicopter: [{ name: 'rotor', at: ROTOR_AT, group: build(PARTS.helicopter_rotor) }] };
+for (const [kind, draw] of Object.entries({ ...FURNITURE, ...OFFICE, ...SKY })) glb(kind, [{ name: `${kind}_mesh`, group: build((b) => draw(b)) }, ...(parts[kind] ?? [])]);
 for (const [name, skills] of [['robot_vacuum', ['vacuum']], ['robot_inspect', ['vacuum', 'inspect']]])
   glb(name, [{ name: 'body', group: build((b) => drawVacuum(b, skills)) }, ...WHEELS.map((w) => ({ name: w.name, at: w.at, group: build(drawWheel) }))]);
 glb('robot_mop', [{ name: 'body', group: build(drawMopBody) }, ...MOP_WHEELS.map((w) => ({ name: w.name, at: w.at, group: build(drawMopWheel) }))]);

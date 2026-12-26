@@ -15,17 +15,30 @@ LIST = HERE / "danh-sach.json"
 
 
 def update_list():
-    """Thêm file .glb mới vào danh sách, bỏ file đã xóa, giữ nguyên tên đã đặt."""
+    """Thêm file .glb mới vào danh sách và cấp ID kế tiếp, bỏ file đã xóa, giữ nguyên ID và tên đã đặt."""
     old = json.loads(LIST.read_text(encoding="utf-8")) if LIST.exists() else []
     files = {p.name for p in (HERE / "glb").iterdir() if p.suffix.lower() == ".glb"}
     items = [i for i in old if i["file"] in files]
     known = {i["file"] for i in items}
     new = [dict(file=f, name=Path(f).stem.replace("_", " ").replace("-", " ").capitalize()) for f in sorted(files - known)]
-    if new or len(items) != len(old):
+    # mục chưa có ID, hoặc trùng ID do hai người cùng thêm model, thì nhận ID mới; mục đứng trước giữ ID cũ
+    used, renumbered = set(), []
+    for i in items + new:
+        if i.get("id") in used or not i.get("id"):
+            renumbered.append(i)
+        else:
+            used.add(i["id"])
+    last = max((int(i[1:]) for i in used), default=0)
+    for n, i in enumerate(renumbered, last + 1):
+        rest = {k: v for k, v in i.items() if k != "id"}
+        i.clear()
+        i.update(id=f"M{n:03d}", **rest)
+        i.setdefault("source", "Chưa ghi nguồn")
+    if renumbered or len(items) != len(old):
         rows = ",\n".join("  { " + json.dumps(i, ensure_ascii=False)[1:-1] + " }" for i in items + new)
         LIST.write_text(f"[\n{rows}\n]\n", encoding="utf-8", newline="\n")
     for i in new:
-        print("  Thêm mới:", i["file"])
+        print("  Thêm mới:", i["id"], i["file"])
     print(f"  Có {len(items) + len(new)} model.")
 
 

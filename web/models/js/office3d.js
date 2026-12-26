@@ -18,16 +18,16 @@ Object.assign(MAT, {
 });
 
 const deg = Math.PI / 180;
-const cyl = (b, mat, r0, r1, h, m, seg = 16) => b.add(mat, new THREE.CylinderGeometry(r1, r0, h, seg), m);
-const post = (b, mat, r, x, z, y0, y1, seg = 12) => cyl(b, mat, r, r, y1 - y0, pose(x, (y0 + y1) / 2, z), seg);
+export const cyl = (b, mat, r0, r1, h, m, seg = 16) => b.add(mat, new THREE.CylinderGeometry(r1, r0, h, seg), m);
+export const post = (b, mat, r, x, z, y0, y1, seg = 12) => cyl(b, mat, r, r, y1 - y0, pose(x, (y0 + y1) / 2, z), seg);
 // thanh tròn nối hai điểm
-function rod(b, mat, r, from, to, seg = 8) {
+export function rod(b, mat, r, from, to, seg = 8) {
   const a = new THREE.Vector3(...from), c = new THREE.Vector3(...to), d = c.clone().sub(a);
   const m = new THREE.Matrix4().compose(a.add(c).multiplyScalar(0.5), new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.clone().normalize()), new THREE.Vector3(1, 1, 1));
   cyl(b, mat, r, r, d.length(), m, seg);
 }
 // dải dày 2t chạy dọc một đường gấp khúc, trả về đa giác khép kín
-function strap(pts, t) {
+export function strap(pts, t) {
   const up = [], down = [];
   pts.forEach(([x, y], i) => {
     const [ax, ay] = pts[Math.max(i - 1, 0)], [cx, cy] = pts[Math.min(i + 1, pts.length - 1)];
@@ -228,7 +228,7 @@ const recycle_bin = fitted(1.06, 0.4, (b) => {
 
 // ------------------------------------------------------------ cây xanh
 const blade = new THREE.OctahedronGeometry(1, 0);
-function leaf(b, mat, x, y, z, len, wide, yaw, lift) { // lá mỏng mọc ra từ (x, y, z)
+export function leaf(b, mat, x, y, z, len, wide, yaw, lift) { // lá mỏng mọc ra từ (x, y, z)
   const m = pose(x, y, z, 0, yaw).multiply(pose(0, 0, 0, -lift)).multiply(pose(0, 0, len));
   b.add(mat, blade, m.multiply(new THREE.Matrix4().makeScale(wide, 0.012, len)));
 }

@@ -5,10 +5,9 @@ import * as THREE from "three";
 import { floorCode, FLOOR_MAP, FLOORS, ROBOT_SPECS } from "./config.js";
 import { createFurnisher } from "./furnish.js";
 import { cellToPos, collectSolids, FloorGrid, keyOf, nearestCell, RX, RZ } from "./grid.js";
-import { buildLobby, buildOpenOffice } from "./layouts.js";
+import { PLANS } from "./layouts.js";
 import {
   createFloorSign,
-  createHelipadTexture,
   createInteriorFloorTextures,
   createLeafClusterTexture,
   createRadialGlowTexture,
@@ -49,31 +48,6 @@ function mkPlant(scale = 1.0) {
     leaf.castShadow = true;
     g.add(leaf);
   }
-  return g;
-}
-
-function mkSofa(colorHex = 0x334155, len = 2.8) {
-  const g = new THREE.Group();
-  const fab = makeMat(colorHex, 0.84, 0.04);
-  const dark = makeMat(0x1e293b, 0.6, 0.25);
-  const seat = new THREE.Mesh(new THREE.BoxGeometry(len, 0.42, 1.0), fab);
-  seat.position.y = 0.32; seat.castShadow = true;
-  const back = new THREE.Mesh(new THREE.BoxGeometry(len, 0.68, 0.24), fab);
-  back.position.set(0, 0.62, -0.38); back.castShadow = true;
-  const armL = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.54, 1.0), fab);
-  armL.position.set(-len / 2 + 0.11, 0.44, 0);
-  const armR = armL.clone(); armR.position.x = len / 2 - 0.11;
-  for (const lx of [-len / 2 + 0.18, len / 2 - 0.18]) {
-    for (const lz of [-0.36, 0.36]) {
-      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.03, 0.14, 6), dark);
-      leg.position.set(lx, 0.07, lz);
-      g.add(leg);
-    }
-  }
-  const pillow = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.36, 0.16), makeMat(0xe5d4be, 0.88));
-  pillow.position.set(-len * 0.26, 0.68, -0.2);
-  pillow.rotation.z = 0.18;
-  g.add(seat, back, armL, armR, pillow);
   return g;
 }
 
@@ -211,60 +185,6 @@ function mkStaircase() {
   return g;
 }
 
-function mkHelicopter() {
-  const g = new THREE.Group();
-  const hullMat = new THREE.MeshPhysicalMaterial({ color: 0xf1f5f9, metalness: 0.45, roughness: 0.22, clearcoat: 0.9 });
-  const stripeMat = new THREE.MeshStandardMaterial({ color: 0x0284c7, metalness: 0.35, roughness: 0.3 });
-  const glassMat = new THREE.MeshPhysicalMaterial({ color: 0x0f172a, roughness: 0.06, metalness: 0.4, clearcoat: 1.0 });
-  const metalMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.78, roughness: 0.3 });
-
-  // Fuselage
-  const body = new THREE.Mesh(new THREE.CapsuleGeometry(1.05, 2.6, 8, 16), hullMat);
-  body.rotation.z = Math.PI / 2;
-  body.position.set(0, 1.55, 0);
-  body.scale.set(0.88, 1.0, 0.85);
-  body.castShadow = true;
-  const stripe = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.24, 1.82), stripeMat);
-  stripe.position.set(0.1, 1.48, 0);
-  const canopy = new THREE.Mesh(new THREE.SphereGeometry(0.92, 14, 10), glassMat);
-  canopy.position.set(-1.35, 1.62, 0);
-  canopy.scale.set(1.15, 0.75, 0.86);
-  // Tail boom + fin
-  const boom = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.36, 3.8, 10), hullMat);
-  boom.rotation.z = Math.PI / 2;
-  boom.position.set(3.2, 1.82, 0);
-  boom.castShadow = true;
-  const fin = new THREE.Mesh(new THREE.BoxGeometry(0.75, 1.25, 0.12), stripeMat);
-  fin.position.set(4.95, 2.2, 0);
-  fin.rotation.z = -0.25;
-  // Skids
-  for (const sz of [-0.78, 0.78]) {
-    const skid = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 3.4, 8), metalMat);
-    skid.rotation.z = Math.PI / 2;
-    skid.position.set(-0.2, 0.25, sz);
-    g.add(skid);
-    for (const sx of [-1.1, 0.7]) {
-      const strut = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.9, 6), metalMat);
-      strut.position.set(sx, 0.65, sz * 0.85);
-      strut.rotation.x = sz > 0 ? -0.25 : 0.25;
-      g.add(strut);
-    }
-  }
-  // Main spinning rotor assembly
-  const rotor = new THREE.Group();
-  rotor.position.set(0.1, 2.68, 0);
-  const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 0.4, 10), metalMat);
-  rotor.add(hub);
-  for (let i = 0; i < 4; i++) {
-    const blade = new THREE.Mesh(new THREE.BoxGeometry(6.8, 0.04, 0.26), metalMat);
-    blade.position.y = 0.22;
-    blade.rotation.y = (i * Math.PI) / 2;
-    rotor.add(blade);
-  }
-  g.add(body, stripe, canopy, boom, fin, rotor);
-  return { group: g, rotor };
-}
-
 function mkRobot(type) {
   const spec = ROBOT_SPECS[type];
   const g = new THREE.Group();
@@ -324,8 +244,8 @@ function mkPersonIndoor(shirtHex) {
 // Interiors that exist so far, by layout id. The number is the floor each one was first drawn for.
 const INTERIORS = { lobby: 1, office_open: 24, office_rooms: 36, skydeck: 49, helipad: 52 };
 
-// Floors furnished from web/models (layouts.js); the others are still drawn below
-const PLANS = { 1: buildLobby, 24: buildOpenOffice };
+// Layouts in PLANS are furnished from web/models (layouts.js); the others are still drawn below
+const planOf = (floorId) => PLANS[FLOOR_MAP[floorId].layout.id];
 
 function seededRandom(seed) {
   let s = seed * 2654435761 >>> 0;
@@ -339,7 +259,7 @@ function buildInteriorFloor(floorId) {
   const group = new THREE.Group();
   const ledMats = [];
   const pulseMats = [];
-  let rotor = null;
+  let spinning = [];
   let flagMesh = null;
   let flagBasePos = null;
 
@@ -349,7 +269,7 @@ function buildInteriorFloor(floorId) {
     : floorId === 24 ? "office_tile"
     : floorId === 36 ? "lab_epoxy"
     : floorId === 49 ? "carpet"
-    : "marble";
+    : "oak";
 
   const floorTex = createInteriorFloorTextures(texKind);
   const slabShape = buildEllipseShape(RX, RZ, 64);
@@ -432,7 +352,7 @@ function buildInteriorFloor(floorId) {
   const firstSolid = group.children.length;
 
   // Common vertical core (Elevators on West, Staircase on East). Plans bring their own, in the same place.
-  if (!PLANS[floorId]) {
+  if (!planOf(floorId)) {
     const elev = mkElevatorBank();
     elev.position.set(-12.2, 0, 0);
     group.add(elev);
@@ -463,10 +383,11 @@ function buildInteriorFloor(floorId) {
     group.add(obj);
   };
 
-  if (PLANS[floorId]) {
+  if (planOf(floorId)) {
     const furnisher = createFurnisher(group);
-    plan = PLANS[floorId](furnisher);
+    plan = planOf(floorId)(furnisher);
     furnisher.build();
+    spinning = furnisher.spinning;
     planSolids = furnisher.solids;
     labels.push(...plan.labels);
     robots.push(...plan.robots);
@@ -533,103 +454,20 @@ function buildInteriorFloor(floorId) {
     robots.push({ type: "maint_bot", home: [-9.2, -1.1] });
     robots.push({ type: "quiet_clean", home: [-8.6, 3.8] });
     people.push({ shirt: 0xf8fafc, path: [[-5.2, -1.2], [-1.2, -1.2], [-1.2, 3.6]] });
-  } else if (floorId === 49) {
-    // T49: Saigon Skydeck Panoramic Observatory + Sky Cafe
-    // Sightseeing brass binoculars lining perimeter glass
-    for (let i = 0; i < 6; i++) {
-      const a = Math.PI * 1.12 + (i / 5) * Math.PI * 0.76;
-      const bino = new THREE.Group();
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.12, 1.25, 8), makeMat(0xc9a24b, 0.28, 0.85));
-      post.position.y = 0.62;
-      const head = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.18, 0.56), makeMat(0x1f2937, 0.35, 0.7));
-      head.position.y = 1.28;
-      bino.add(post, head);
-      bino.position.set(Math.cos(a) * (RX - 1.5), 0, Math.sin(a) * (RZ - 1.5));
-      bino.lookAt(Math.cos(a) * (RX + 10), 1.28, Math.sin(a) * (RZ + 10));
-      group.add(bino);
-    }
-    // Digital info totems
-    for (const tx of [-5.2, 0, 5.2]) {
-      const totem = new THREE.Mesh(new THREE.BoxGeometry(0.9, 1.9, 0.18), makeMat(0x0f172a, 0.2, 0.5, { emissive: 0x38bdf8, emissiveIntensity: 0.4 }));
-      totem.position.set(tx, 0.95, -2.5);
-      group.add(totem);
-    }
-    // Sky Cafe lounge
-    place(mkSofa(0x1e40af, 3.0), -4.5, 4.0, 0);
-    place(mkTable(2.0, 1.0, 0.48, true), -4.5, 5.5, 0);
-    place(mkSofa(0x0f766e, 3.0), 3.6, 4.0, 0);
-    place(mkPlant(1.1), 8.2, 1.5);
-    place(mkPlant(1.1), -8.8, 1.5);
-    labels.push(
-      { text: "Đài quan sát 360°", pos: [0, 2.7, -4.6], restricted: false },
-      { text: "Sky Cafe Lounge", pos: [-0.5, 2.3, 4.4], restricted: false }
-    );
-    robots.push({ type: "quiet_clean", home: [-8.2, 0.5] });
-    people.push({ shirt: 0xec4899, path: [[-7, -4.2], [0, -5.2], [7, -4.2]] });
-    people.push({ shirt: 0xf59e0b, path: [[4, 1.5], [-4, 1.5]] });
-  } else {
-    // T52: CANTILEVERED HELIPAD + EXECUTIVE HELICOPTER + VIP LOUNGE!
-    // Actual extending circular helipad attached to right side (+X)
-    const padX = RX + 5.6;
-    const bridge = new THREE.Mesh(new THREE.BoxGeometry(7.5, 0.72, 6.2), makeMat(0x374151, 0.5, 0.55));
-    bridge.position.set(RX + 0.8, -0.36, 0);
-    const padDisc = new THREE.Mesh(new THREE.CylinderGeometry(6.8, 6.5, 0.75, 48), makeMat(0x374151, 0.5, 0.6));
-    padDisc.position.set(padX, -0.38, 0); padDisc.receiveShadow = true;
-    const padDeck = new THREE.Mesh(
-      new THREE.CircleGeometry(6.6, 48),
-      makeMat(0xffffff, 0.7, 0.08, { map: createHelipadTexture() })
-    );
-    padDeck.rotation.x = -Math.PI / 2;
-    padDeck.rotation.z = -Math.PI / 2;
-    padDeck.position.set(padX, 0.02, 0);
-    padDeck.receiveShadow = true;
-    group.add(bridge, padDisc, padDeck);
+  }
 
-    // Flared safety ring + aviation lights
-    const rim = new THREE.Mesh(new THREE.TorusGeometry(7.1, 0.12, 8, 56), makeMat(0x4b5563, 0.4, 0.75));
-    rim.rotation.x = Math.PI / 2; rim.position.set(padX, 0.25, 0);
-    group.add(rim);
-    const lMat = makeMat(0x4ade80, 0.2, 0.0, { emissive: 0x22c55e, emissiveIntensity: 1.5 });
-    for (let i = 0; i < 12; i++) {
-      const a = (i / 12) * Math.PI * 2;
-      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 8), lMat);
-      bulb.position.set(padX + Math.cos(a) * 6.5, 0.16, Math.sin(a) * 6.5);
-      group.add(bulb);
-    }
-
-    // Detailed 3D Executive Helicopter sitting right on the helipad!
-    const heli = mkHelicopter();
-    heli.group.position.set(padX, 0.03, 0);
-    heli.group.rotation.y = -0.35;
-    rotor = heli.rotor;
-    group.add(heli.group);
-
-    // Vietnamese Flag waving at tip of Helipad
+  if (plan?.flag) {
+    // Vietnamese flag waving at the tip of the helipad
+    const [flagX, flagZ] = plan.flag;
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 4.4, 8), makeMat(0xe2e8f0, 0.25, 0.85));
-    pole.position.set(padX + 6.9, 2.2, 0);
+    pole.position.set(flagX, 2.2, flagZ);
     group.add(pole);
     const fGeom = new THREE.PlaneGeometry(2.8, 1.85, 16, 6);
     fGeom.translate(1.4, 0, 0);
     flagMesh = new THREE.Mesh(fGeom, makeMat(0xffffff, 0.72, 0.05, { map: createVietnamFlagTexture(), side: THREE.DoubleSide }));
-    flagMesh.position.set(padX + 6.9, 3.55, 0);
+    flagMesh.position.set(flagX, 3.55, flagZ);
     flagBasePos = fGeom.attributes.position.array.slice();
     group.add(flagMesh);
-
-    // VIP Lounge inside curved floorplate
-    place(mkSofa(0x312e81, 3.6), -4.8, 3.2, 0);
-    place(mkTable(2.4, 1.2, 0.48, true), -4.8, 4.9, 0);
-    place(mkSofa(0x8c5a3c, 3.0), -4.8, -3.6, Math.PI);
-    place(mkChargingDock(pulseMats, 0), 3.6, -4.6, 0);
-    place(mkPlant(1.15), 2.5, 4.5);
-    place(mkPlant(1.15), -9.2, -2.5);
-    labels.push(
-      { text: "VIP Sky Lounge", pos: [-4.8, 2.6, 0.0], restricted: false },
-      { text: "Helipad Bitexco (H)", pos: [padX, 4.2, 0.0], restricted: true },
-      { text: "Trạm sạc Robot T52", pos: [3.6, 2.2, -4.6], restricted: false }
-    );
-    robots.push({ type: "maint_bot", home: [-1.5, 0] });
-    robots.push({ type: "quiet_clean", home: [-8.2, 0.2] });
-    people.push({ shirt: 0x3b82f6, path: [[1, 0.6], [10.5, 0.6]] });
   }
 
   const grid = new FloorGrid(
@@ -762,7 +600,7 @@ function buildInteriorFloor(floorId) {
         pm.mat.emissiveIntensity = 0.7 + 0.7 * (0.5 + 0.5 * Math.sin(time * 3.0 + pm.offset));
       }
       // Helicopter idling rotor
-      if (rotor) rotor.rotation.y += dt * 6.2;
+      for (const part of spinning) part.rotation.y += dt * 6.2;
       // Waving flag on Floor 52 helipad
       if (flagMesh && flagBasePos) {
         const attr = flagMesh.geometry.attributes.position;

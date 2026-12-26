@@ -1,6 +1,8 @@
 # Bộ model 3D
 
-Robot và nội thất dùng cho tòa nhà. Hai layout của Bitexco là sảnh (T1) và văn phòng mở (T7–T26) lấy đồ từ đây, xem `web/bitexco/js/layouts.js`.
+Robot và nội thất dùng cho tòa nhà. Bốn layout của Bitexco lấy đồ từ đây: sảnh (T1), văn phòng mở (T7–T26), Skydeck (T49) và Sky Bar (T52), xem `web/bitexco/js/layouts.js`.
+
+Mỗi model có một ID cố định (`M001`, `M002`...). ID, nguồn và tầng đang dùng của từng model: [DANH-SACH-MODEL.md](DANH-SACH-MODEL.md), hoặc bấm vào tên model trong trang xem.
 
 ## Xem
 
@@ -16,8 +18,8 @@ Mở thẳng `index.html` bằng cách bấm đúp sẽ không chạy, vì trìn
 
 1. Xuất model thành **một file `.glb`** (Blender: File > Export > glTF 2.0, Format chọn *glTF Binary*, không bật *Compression*). Tên file viết không dấu, không khoảng trắng, ví dụ `bookshelf.glb`.
 2. Bỏ file vào `web/models/glb/`.
-3. Chạy `xem_model.bat`. Model mới tự hiện trong trang xem và được ghi vào `danh-sach.json`.
-4. Muốn đổi tên hiển thị thì sửa `name` trong `danh-sach.json` rồi tải lại trang.
+3. Chạy `xem_model.bat`. Model mới tự hiện trong trang xem, được cấp ID kế tiếp và ghi vào `danh-sach.json`.
+4. Sửa `name` (tên hiển thị) và `source` (nguồn model) trong `danh-sach.json` rồi tải lại trang. Không sửa `id`.
 5. Commit cả file `.glb` lẫn `danh-sach.json`, rồi push hoặc mở pull request.
 
 Bỏ một model thì xóa file `.glb` rồi chạy lại `xem_model.bat`.
@@ -35,11 +37,13 @@ Bỏ một model thì xóa file `.glb` rồi chạy lại `xem_model.bat`.
 | Đường dẫn | Nội dung |
 |---|---|
 | `glb/` | File model |
-| `danh-sach.json` | Danh sách và tên hiển thị |
+| `danh-sach.json` | ID, tên hiển thị và nguồn |
+| `DANH-SACH-MODEL.md` | Bảng model và tầng sử dụng, ghi lại bằng `node web/models/thong-ke.mjs` sau khi sửa layout |
 | `index.html`, `doc-glb.js` | Trang xem và bộ đọc file GLB |
 | `xem_model.py` | Cập nhật danh sách, mở trang xem |
 | `js/furniture3d.js` | Mã dựng 8 món nội thất theo Modern Furniture Pack |
 | `js/office3d.js` | Ghế xoay, bộ máy tính và đồ văn phòng, sảnh, thang máy, cầu thang |
+| `js/sky3d.js` | Đồ cho Skydeck, Sky Bar và sân trực thăng |
 | `js/vacuum3d.js`, `mop3d.js`, `maintenance3d.js` | Mã dựng robot |
 | `xuat-glb.mjs` | Xuất lại các model đó sau khi sửa mã, cần Node.js 24: `node web/models/xuat-glb.mjs` |
 
@@ -49,4 +53,4 @@ Chủ repo bật một lần: trên GitHub vào **Settings > Pages**, mục *Sou
 
 https://baoq06.github.io/Autonomous-Building-Cleaning-and-Maintenance-Robot/web/models/
 
-Mỗi lần push lên `main`, trang tự cập nhật. Có thể gửi link tới từng model, ví dụ thêm `#sofa` vào cuối.
+Mỗi lần push lên `main`, trang tự cập nhật. Có thể gửi link tới từng model, ví dụ thêm `#M003` hoặc `#sofa` vào cuối.
