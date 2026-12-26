@@ -2,7 +2,7 @@
 import { registerHooks } from 'node:module';
 import { readFileSync, writeFileSync } from 'node:fs';
 const root = new URL('./', import.meta.url), vendor = new URL('../vendor/', root);
-registerHooks({ resolve: (s, c, next) => next(s === 'three' ? new URL('three/three.module.js', vendor).href : s, c) });
+registerHooks({ resolve: (s, c, next) => next(s === 'three' ? new URL('three/three.module.js', vendor).href : s.startsWith('three/addons/') ? new URL(s, vendor).href : s, c) });
 const { kindOf, modelUsage, PERSON } = await import('../bitexco/js/usage.js');
 const list = JSON.parse(readFileSync(new URL('danh-sach.json', root), 'utf8')), usage = modelUsage();
 const count = (kind, u) => u.counts[kind] ?? '', storeys = usage.reduce((n, u) => n + u.storeys, 0);
@@ -19,7 +19,7 @@ File này do \`node web/models/thong-ke.mjs\` ghi ra từ \`danh-sach.json\`, \`
 
 Số trong cột tầng là số cái trên **mỗi tầng**, ô trống là không dùng. Cột *Cả tòa nhà* cộng đủ ${storeys} tầng. Số người đổi theo từng tầng nên \`${PERSON}\` là số tối đa.
 
-Tên trong mã bắt đầu bằng \`mk\` là đồ vẽ bằng mã trong \`web/bitexco/js/furniture.js\`, còn lại là file trong \`glb/\`. Muốn thêm, bớt hoặc dời thì sửa \`layouts.js\` (T1, T10–T26, T49, T52) hoặc \`layouts-grid.js\` (các tầng khác).
+Tên trong mã bắt đầu bằng \`mk\` là đồ vẽ bằng mã, gọi qua \`web/bitexco/js/furniture.js\`, còn lại là file trong \`glb/\`. Nguồn ghi *bản dựng lại* là model đã thay cho bản đơn giản trước đây, ID giữ nguyên. Muốn thêm, bớt hoặc dời thì sửa \`layouts.js\` (T1, T10–T26, T49, T52) hoặc \`layouts-grid.js\` (các tầng khác).
 
 ## Tất cả ${list.length} model
 

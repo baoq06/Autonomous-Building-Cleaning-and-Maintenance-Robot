@@ -51,7 +51,7 @@ export class Batch {
 
   add(mat, geometry, matrix) {
     let g = geometry.index ? geometry.toNonIndexed() : geometry.clone();
-    g.deleteAttribute('uv');
+    if (!MAT[mat].map) g.deleteAttribute('uv'); // chỉ bảng chữ và hình vẽ mới cần tọa độ ảnh
     g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(this.frame, matrix));
     if (!this.parts.has(mat)) this.parts.set(mat, []);
     this.parts.get(mat).push(g);

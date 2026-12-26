@@ -70,8 +70,8 @@ function mergeInto(group, objects) {
   for (const object of objects) object.traverse((o) => {
     if (!o.isMesh) return;
     const geometry = (o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone()).applyMatrix4(o.matrixWorld);
-    for (const name of Object.keys(geometry.attributes)) if (!["position", "normal", "uv"].includes(name)) geometry.deleteAttribute(name);
-    if (!geometry.attributes.uv) geometry.setAttribute("uv", new THREE.Float32BufferAttribute(new Float32Array(geometry.attributes.position.count * 2), 2));
+    const wanted = o.material.map ? ["position", "normal", "uv"] : ["position", "normal"];
+    for (const name of Object.keys(geometry.attributes)) if (!wanted.includes(name)) geometry.deleteAttribute(name);
     geometry.clearGroups();
     const key = `${o.material.uuid}|${o.castShadow}|${o.receiveShadow}`;
     if (!batches.has(key)) batches.set(key, { like: o, geometries: [] });

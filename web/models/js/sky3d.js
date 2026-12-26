@@ -16,9 +16,9 @@ Object.assign(MAT, {
   m3Neon: glow('#c65bd6', 0.9), m3NeonBlue: glow('#4b8df0', 0.8), m3TileA: glow('#5a3f9c', 0.35), m3TileB: glow('#25507f', 0.35),
 });
 const deg = Math.PI / 180;
-const disc = (r, hole = 0) => { const s = new THREE.Shape().absarc(0, 0, r, 0, Math.PI * 2); if (hole) s.holes.push(new THREE.Path().absarc(0, 0, hole, 0, Math.PI * 2)); return s; };
+export const disc = (r, hole = 0) => { const s = new THREE.Shape().absarc(0, 0, r, 0, Math.PI * 2); if (hole) s.holes.push(new THREE.Path().absarc(0, 0, hole, 0, Math.PI * 2)); return s; };
 // chai lọ: thân, cổ
-const bottle = (b, mat, x, y, z, h = 0.3) => { post(b, mat, 0.036, x, z, y, y + h * 0.62, 10); cyl(b, mat, 0.036, 0.013, h * 0.12, pose(x, y + h * 0.68, z), 10); post(b, mat, 0.013, x, z, y + h * 0.74, y + h, 8); };
+export const bottle = (b, mat, x, y, z, h = 0.3) => { post(b, mat, 0.036, x, z, y, y + h * 0.62, 10); cyl(b, mat, 0.036, 0.013, h * 0.12, pose(x, y + h * 0.68, z), 10); post(b, mat, 0.013, x, z, y + h * 0.74, y + h, 8); };
 
 // ------------------------------------------------------------ Skydeck
 const telescope = fitted(0.6, 0.7, (b) => { // người xem đứng phía +z, ống nhòm hướng ra -z
@@ -47,7 +47,7 @@ const view_panel = fitted(2, 0.5, (b) => { // bảng chỉ dẫn nghiêng, in đ
 });
 
 // thân vỏ mềm: nối các mặt cắt bầu dục [z, nửa rộng, y dưới, y trên]; có thể chỉ lấy một mảng theo góc và theo z
-function loft(b, mat, stations, m = pose(0, 0, 0), { from = stations[0][0], to = stations.at(-1)[0], a0 = 0, a1 = 2 * Math.PI, grow = 0, steps = 30, seg = 24, square = 1 } = {}) {
+export function loft(b, mat, stations, m = pose(0, 0, 0), { from = stations[0][0], to = stations.at(-1)[0], a0 = 0, a1 = 2 * Math.PI, grow = 0, steps = 30, seg = 24, square = 1 } = {}) {
   const at = (z) => { let i = 0; while (i < stations.length - 2 && z < stations[i + 1][0]) i++; const p = stations[i], q = stations[i + 1], k = (p[0] - z) / (p[0] - q[0]), s = k * k * (3 - 2 * k) * 0.6 + k * 0.4; return [1, 2, 3].map((n) => p[n] + (q[n] - p[n]) * s); };
   const bend = (v) => Math.sign(v) * Math.abs(v) ** square, pos = [], idx = [];
   for (let i = 0; i <= steps; i++) {

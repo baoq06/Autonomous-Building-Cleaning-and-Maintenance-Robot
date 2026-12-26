@@ -3,6 +3,7 @@
 
 import * as THREE from "three";
 import { floorCode, FLOOR_MAP, FLOORS, ROBOT_SPECS } from "./config.js";
+import { PERSON_LOOKS } from "../../models/js/crew3d.js";
 import { createFurnisher } from "./furnish.js";
 import { makeMat, mkFlag, mkPersonIndoor, mkRobot, mkWetSign } from "./furniture.js";
 import { cellToPos, FloorGrid, keyOf, nearestCell, RX, RZ, sameCell } from "./grid.js";
@@ -193,7 +194,7 @@ function buildLayout(layoutId) {
   });
   // With a path a person walks along it, without one they wander from cell to cell
   const people = plan.people.map(({ shirt, path }, i) => {
-    const person = mkPersonIndoor(shirt);
+    const person = mkPersonIndoor(shirt, i % PERSON_LOOKS);
     group.add(person.group);
     return { ...person, path, idx: 0, active: true, cell: null, next: null, heading: null, wait: 0, x: 0, z: 0, speed: path ? 1.45 : 1.2 + (i % 3) * 0.2, phase: i };
   });
@@ -330,7 +331,7 @@ function buildLayout(layoutId) {
       }
       for (const p of people) {
         if (!p.active) continue;
-        if (p.wait > 0) { p.wait -= dt; p.lLeg.rotation.x = p.rLeg.rotation.x = 0; continue; }
+        if (p.wait > 0) { p.wait -= dt; for (const limb of [p.lLeg, p.rLeg, p.lArm, p.rArm]) limb.rotation.x = 0; continue; }
         const target = targetOf(p);
         if (!target) continue;
         const dx = target[0] - p.x, dz = target[1] - p.z, d = Math.hypot(dx, dz), step = p.speed * dt;
@@ -340,6 +341,8 @@ function buildLayout(layoutId) {
         p.phase += dt * 6.5;
         p.lLeg.rotation.x = Math.sin(p.phase) * 0.36;
         p.rLeg.rotation.x = -p.lLeg.rotation.x;
+        p.lArm.rotation.x = p.rLeg.rotation.x * 0.8; // an arm swings with the opposite leg
+        p.rArm.rotation.x = p.lLeg.rotation.x * 0.8;
       }
       for (const { mat, offset } of furnisher.leds) {
         const on = Math.sin(time * 5.0 + offset) > 0;

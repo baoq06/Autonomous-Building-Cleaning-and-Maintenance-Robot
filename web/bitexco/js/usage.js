@@ -1,6 +1,7 @@
 // Which model stands on which floors, read from the plans in layouts.js and layouts-grid.js. Nothing is drawn: every plan is
 // run once against a furnisher that only counts. Used by web/models/index.html and web/models/thong-ke.mjs.
 
+import { PERSON_LOOKS } from "../../models/js/crew3d.js";
 import { LAYOUTS, layoutCode } from "./config.js";
 import { mkArea, mkBlock } from "./furniture.js";
 import { PLANS } from "./layouts.js";
@@ -38,7 +39,7 @@ export function modelUsage() {
     });
     // What interiors.js adds to the furniture
     for (const { type } of plan.robots) tally(`mkRobot:${type}`, [type]);
-    for (const { shirt } of plan.people) tally(PERSON, [shirt]);
+    plan.people.forEach(({ shirt }, i) => tally(PERSON, [shirt, i % PERSON_LOOKS]));
     tally("mkWetSign", []);
     if (plan.flag) tally("mkFlag", []);
     const storeys = layout.ranges.reduce((sum, [from, to]) => sum + to - from + 1, 0);

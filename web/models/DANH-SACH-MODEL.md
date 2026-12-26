@@ -4,7 +4,7 @@ File này do `node web/models/thong-ke.mjs` ghi ra từ `danh-sach.json`, `web/b
 
 Số trong cột tầng là số cái trên **mỗi tầng**, ô trống là không dùng. Cột *Cả tòa nhà* cộng đủ 71 tầng. Số người đổi theo từng tầng nên `mkPersonIndoor` là số tối đa.
 
-Tên trong mã bắt đầu bằng `mk` là đồ vẽ bằng mã trong `web/bitexco/js/furniture.js`, còn lại là file trong `glb/`. Muốn thêm, bớt hoặc dời thì sửa `layouts.js` (T1, T10–T26, T49, T52) hoặc `layouts-grid.js` (các tầng khác).
+Tên trong mã bắt đầu bằng `mk` là đồ vẽ bằng mã, gọi qua `web/bitexco/js/furniture.js`, còn lại là file trong `glb/`. Nguồn ghi *bản dựng lại* là model đã thay cho bản đơn giản trước đây, ID giữ nguyên. Muốn thêm, bớt hoặc dời thì sửa `layouts.js` (T1, T10–T26, T49, T52) hoặc `layouts-grid.js` (các tầng khác).
 
 ## Tất cả 107 model
 
@@ -75,48 +75,48 @@ Tên trong mã bắt đầu bằng `mk` là đồ vẽ bằng mã trong `web/bit
 | M063 | Lan can an toàn | `safety_rail` | Tự dựng | 5 |  |  |  |  |  |  |  |  |  |  | 5 |  |  |
 | M064 | Tủ thiết bị chữa cháy | `safety_cabinet` | Tự dựng | 1 |  |  |  |  |  |  |  |  |  |  | 1 |  |  |
 | M065 | Xe kéo hành lý | `ground_cart` | Tự dựng | 1 |  |  |  |  |  |  |  |  |  |  | 1 |  |  |
-| M066 | Ô tô | `mkCar` | Vẽ bằng mã | 24 | 8 |  |  |  |  |  |  |  |  |  |  |  |  |
-| M067 | Dãy 3 xe máy | `mkMotorbikes` | Vẽ bằng mã | 21 | 7 |  |  |  |  |  |  |  |  |  |  |  |  |
-| M068 | Cột hầm xe | `mkPillar` | Vẽ bằng mã | 6 | 2 |  |  |  |  |  |  |  |  |  |  |  |  |
-| M069 | Chốt bảo vệ | `mkGuardBooth` | Vẽ bằng mã | 3 | 1 |  |  |  |  |  |  |  |  |  |  |  |  |
-| M070 | Giá treo quần áo | `mkClothesRack` | Vẽ bằng mã | 12 |  |  | 4 |  |  |  |  |  |  |  |  |  |  |
-| M071 | Bàn trưng bày hàng | `mkDisplayTable` | Vẽ bằng mã | 15 |  |  | 5 |  |  |  |  |  |  |  |  |  |  |
-| M072 | Bàn trưng bày điện máy | `mkGadgetTable` | Vẽ bằng mã | 12 |  |  | 4 |  |  |  |  |  |  |  |  |  |  |
-| M073 | Quầy thu ngân, thủ thư | `mkCheckout` | Vẽ bằng mã | 7 |  |  | 2 |  |  | 1 |  |  |  |  |  |  |  |
-| M074 | Ki-ốt bán hàng | `mkKiosk` | Vẽ bằng mã | 3 |  |  | 1 |  |  |  |  |  |  |  |  |  |  |
-| M075 | Kệ sách | `mkBookshelf` | Vẽ bằng mã | 33 |  |  | 4 |  |  | 8 |  |  |  |  |  | 1 |  |
-| M076 | Kệ sách thấp hai mặt | `mkBookStack` | Vẽ bằng mã | 12 |  |  |  |  |  | 12 |  |  |  |  |  |  |  |
-| M077 | Chậu cây tròn | `mkPlant` | Vẽ bằng mã | 46 |  |  | 2 |  | 2 | 1 |  | 1 |  |  |  | 1 |  |
-| M078 | Quầy món ăn | `mkFoodStall` | Vẽ bằng mã | 6 |  |  |  | 3 |  |  |  |  |  |  |  |  |  |
-| M079 | Bàn ăn tròn kèm 4 ghế | `mkDiningSet` | Vẽ bằng mã | 28 |  |  |  | 14 |  |  |  |  |  |  |  |  |  |
-| M080 | Quầy trả khay | `mkTrayStation` | Vẽ bằng mã | 2 |  |  |  | 1 |  |  |  |  |  |  |  |  |  |
-| M081 | Bàn tiệc VIP kèm 4 ghế nhung | `mkFineTable` | Vẽ bằng mã | 10 |  |  |  |  |  |  |  |  |  | 5 |  |  |  |
-| M082 | Bàn dài phòng VIP | `mkBanquetTable` | Vẽ bằng mã | 4 |  |  |  |  |  |  |  |  |  | 2 |  |  |  |
-| M083 | Ghế bọc cong kèm bàn | `mkBooth` | Vẽ bằng mã | 4 |  |  |  |  |  |  |  |  |  | 2 |  |  |  |
-| M084 | Đàn piano | `mkGrandPiano` | Vẽ bằng mã | 2 |  |  |  |  |  |  |  |  |  | 1 |  |  |  |
-| M085 | Tủ rượu vang | `mkWineWall` | Vẽ bằng mã | 4 |  |  |  |  |  |  |  |  |  | 2 |  |  |  |
-| M086 | Bục đón khách VIP | `mkHostDesk` | Vẽ bằng mã | 2 |  |  |  |  |  |  |  |  |  | 1 |  |  |  |
-| M087 | Bàn ghế học sinh | `mkStudentDesk` | Vẽ bằng mã | 36 |  |  |  |  | 18 |  |  |  |  |  |  |  |  |
-| M088 | Bảng lớp học | `mkBoard` | Vẽ bằng mã | 4 |  |  |  |  | 2 |  |  |  |  |  |  |  |  |
-| M089 | Bàn làm việc hai màn hình kèm ghế | `mkOfficeDesk` | Vẽ bằng mã | 186 |  |  |  |  | 2 | 2 |  | 7 |  |  |  | 2 |  |
-| M090 | Bàn giám đốc | `mkExecDesk` | Vẽ bằng mã | 35 |  |  |  |  |  |  |  | 1 |  |  |  | 1 |  |
-| M091 | Bàn họp kèm ghế | `mkMeetingTable` | Vẽ bằng mã | 35 |  |  |  |  |  |  |  | 1 |  |  |  | 1 |  |
-| M092 | Bàn đọc sách có đèn | `mkReadingTable` | Vẽ bằng mã | 4 |  |  |  |  |  | 4 |  |  |  |  |  |  |  |
-| M093 | Ghế bành bọc nỉ | `mkArmchair` | Vẽ bằng mã | 41 |  |  |  |  |  | 2 |  |  |  |  |  | 3 |  |
-| M094 | Sofa nâu kèm gối | `mkSofa` | Vẽ bằng mã | 13 |  |  |  |  |  |  |  |  |  |  |  | 1 |  |
-| M095 | Bàn trà mặt kính | `mkTable` | Vẽ bằng mã | 13 |  |  |  |  |  |  |  |  |  |  |  | 1 |  |
-| M096 | Tủ hồ sơ | `mkCabinet` | Vẽ bằng mã | 22 |  |  |  |  |  |  |  | 1 |  |  |  |  |  |
-| M097 | Tủ máy chủ | `mkServerRack` | Vẽ bằng mã | 132 |  |  |  |  |  |  |  | 6 |  |  |  |  |  |
-| M098 | Máy lạnh trung tâm | `mkChiller` | Vẽ bằng mã | 9 |  |  |  |  |  |  |  |  |  |  |  |  | 3 |
-| M099 | Bồn nước | `mkWaterTank` | Vẽ bằng mã | 9 |  |  |  |  |  |  |  |  |  |  |  |  | 3 |
-| M100 | Máy bơm | `mkPump` | Vẽ bằng mã | 6 |  |  |  |  |  |  |  |  |  |  |  |  | 2 |
-| M101 | Tủ điện chính | `mkElectricCabinet` | Vẽ bằng mã | 9 |  |  |  |  |  |  |  |  |  |  |  |  | 3 |
-| M102 | Robot QuietClean | `mkRobot:quiet_clean` | Vẽ bằng mã | 85 | 1 | 1 | 1 | 1 | 1 | 1 | 2 | 1 | 1 | 1 | 1 | 1 |  |
-| M103 | Robot HeavyClean | `mkRobot:heavy_clean` | Vẽ bằng mã | 72 | 1 | 1 | 1 | 1 | 1 | 1 | 2 | 1 | 1 | 1 | 1 |  |  |
-| M104 | Robot MaintBot | `mkRobot:maint_bot` | Vẽ bằng mã | 60 | 1 | 1 |  |  |  |  | 1 | 1 |  |  | 1 | 1 | 1 |
-| M105 | Người trong tòa nhà | `mkPersonIndoor` | Vẽ bằng mã | 269 | 2 | 4 | 6 | 6 | 5 | 4 | 6 | 3 | 6 | 5 | 5 | 2 |  |
-| M106 | Biển báo sàn ướt | `mkWetSign` | Vẽ bằng mã | 71 | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 |
-| M107 | Cột cờ Việt Nam | `mkFlag` | Vẽ bằng mã | 1 |  |  |  |  |  |  |  |  |  |  | 1 |  |  |
+| M066 | Ô tô | `mkCar` | Tự dựng (bản dựng lại) | 24 | 8 |  |  |  |  |  |  |  |  |  |  |  |  |
+| M067 | Dãy 3 xe máy | `mkMotorbikes` | Tự dựng (bản dựng lại) | 21 | 7 |  |  |  |  |  |  |  |  |  |  |  |  |
+| M068 | Cột hầm xe | `mkPillar` | Tự dựng (bản dựng lại) | 6 | 2 |  |  |  |  |  |  |  |  |  |  |  |  |
+| M069 | Chốt bảo vệ | `mkGuardBooth` | Tự dựng (bản dựng lại) | 3 | 1 |  |  |  |  |  |  |  |  |  |  |  |  |
+| M070 | Giá treo quần áo | `mkClothesRack` | Tự dựng (bản dựng lại) | 12 |  |  | 4 |  |  |  |  |  |  |  |  |  |  |
+| M071 | Bàn trưng bày hàng | `mkDisplayTable` | Tự dựng (bản dựng lại) | 15 |  |  | 5 |  |  |  |  |  |  |  |  |  |  |
+| M072 | Bàn trưng bày điện máy | `mkGadgetTable` | Tự dựng (bản dựng lại) | 12 |  |  | 4 |  |  |  |  |  |  |  |  |  |  |
+| M073 | Quầy thu ngân, thủ thư | `mkCheckout` | Tự dựng (bản dựng lại) | 7 |  |  | 2 |  |  | 1 |  |  |  |  |  |  |  |
+| M074 | Ki-ốt bán hàng | `mkKiosk` | Tự dựng (bản dựng lại) | 3 |  |  | 1 |  |  |  |  |  |  |  |  |  |  |
+| M075 | Kệ sách | `mkBookshelf` | Tự dựng (bản dựng lại) | 33 |  |  | 4 |  |  | 8 |  |  |  |  |  | 1 |  |
+| M076 | Kệ sách thấp hai mặt | `mkBookStack` | Tự dựng (bản dựng lại) | 12 |  |  |  |  |  | 12 |  |  |  |  |  |  |  |
+| M077 | Chậu cây tròn | `mkPlant` | Tự dựng (bản dựng lại) | 46 |  |  | 2 |  | 2 | 1 |  | 1 |  |  |  | 1 |  |
+| M078 | Quầy món ăn | `mkFoodStall` | Tự dựng (bản dựng lại) | 6 |  |  |  | 3 |  |  |  |  |  |  |  |  |  |
+| M079 | Bàn ăn tròn kèm 4 ghế | `mkDiningSet` | Tự dựng (bản dựng lại) | 28 |  |  |  | 14 |  |  |  |  |  |  |  |  |  |
+| M080 | Quầy trả khay | `mkTrayStation` | Tự dựng (bản dựng lại) | 2 |  |  |  | 1 |  |  |  |  |  |  |  |  |  |
+| M081 | Bàn tiệc VIP kèm 4 ghế nhung | `mkFineTable` | Tự dựng (bản dựng lại) | 10 |  |  |  |  |  |  |  |  |  | 5 |  |  |  |
+| M082 | Bàn dài phòng VIP | `mkBanquetTable` | Tự dựng (bản dựng lại) | 4 |  |  |  |  |  |  |  |  |  | 2 |  |  |  |
+| M083 | Ghế bọc cong kèm bàn | `mkBooth` | Tự dựng (bản dựng lại) | 4 |  |  |  |  |  |  |  |  |  | 2 |  |  |  |
+| M084 | Đàn piano | `mkGrandPiano` | Tự dựng (bản dựng lại) | 2 |  |  |  |  |  |  |  |  |  | 1 |  |  |  |
+| M085 | Tủ rượu vang | `mkWineWall` | Tự dựng (bản dựng lại) | 4 |  |  |  |  |  |  |  |  |  | 2 |  |  |  |
+| M086 | Bục đón khách VIP | `mkHostDesk` | Tự dựng (bản dựng lại) | 2 |  |  |  |  |  |  |  |  |  | 1 |  |  |  |
+| M087 | Bàn ghế học sinh | `mkStudentDesk` | Tự dựng (bản dựng lại) | 36 |  |  |  |  | 18 |  |  |  |  |  |  |  |  |
+| M088 | Bảng lớp học | `mkBoard` | Tự dựng (bản dựng lại) | 4 |  |  |  |  | 2 |  |  |  |  |  |  |  |  |
+| M089 | Bàn làm việc hai màn hình kèm ghế | `mkOfficeDesk` | Tự dựng (bản dựng lại) | 186 |  |  |  |  | 2 | 2 |  | 7 |  |  |  | 2 |  |
+| M090 | Bàn giám đốc | `mkExecDesk` | Tự dựng (bản dựng lại) | 35 |  |  |  |  |  |  |  | 1 |  |  |  | 1 |  |
+| M091 | Bàn họp kèm ghế | `mkMeetingTable` | Tự dựng (bản dựng lại) | 35 |  |  |  |  |  |  |  | 1 |  |  |  | 1 |  |
+| M092 | Bàn đọc sách có đèn | `mkReadingTable` | Tự dựng (bản dựng lại) | 4 |  |  |  |  |  | 4 |  |  |  |  |  |  |  |
+| M093 | Ghế bành bọc nỉ | `mkArmchair` | Tự dựng (bản dựng lại) | 41 |  |  |  |  |  | 2 |  |  |  |  |  | 3 |  |
+| M094 | Sofa nâu kèm gối | `mkSofa` | Tự dựng (bản dựng lại) | 13 |  |  |  |  |  |  |  |  |  |  |  | 1 |  |
+| M095 | Bàn trà mặt kính | `mkTable` | Tự dựng (bản dựng lại) | 13 |  |  |  |  |  |  |  |  |  |  |  | 1 |  |
+| M096 | Tủ hồ sơ | `mkCabinet` | Tự dựng (bản dựng lại) | 22 |  |  |  |  |  |  |  | 1 |  |  |  |  |  |
+| M097 | Tủ máy chủ | `mkServerRack` | Tự dựng (bản dựng lại) | 132 |  |  |  |  |  |  |  | 6 |  |  |  |  |  |
+| M098 | Máy lạnh trung tâm | `mkChiller` | Tự dựng (bản dựng lại) | 9 |  |  |  |  |  |  |  |  |  |  |  |  | 3 |
+| M099 | Bồn nước | `mkWaterTank` | Tự dựng (bản dựng lại) | 9 |  |  |  |  |  |  |  |  |  |  |  |  | 3 |
+| M100 | Máy bơm | `mkPump` | Tự dựng (bản dựng lại) | 6 |  |  |  |  |  |  |  |  |  |  |  |  | 2 |
+| M101 | Tủ điện chính | `mkElectricCabinet` | Tự dựng (bản dựng lại) | 9 |  |  |  |  |  |  |  |  |  |  |  |  | 3 |
+| M102 | Robot QuietClean | `mkRobot:quiet_clean` | Tự dựng (bản dựng lại) | 85 | 1 | 1 | 1 | 1 | 1 | 1 | 2 | 1 | 1 | 1 | 1 | 1 |  |
+| M103 | Robot HeavyClean | `mkRobot:heavy_clean` | Tự dựng (bản dựng lại) | 72 | 1 | 1 | 1 | 1 | 1 | 1 | 2 | 1 | 1 | 1 | 1 |  |  |
+| M104 | Robot MaintBot | `mkRobot:maint_bot` | Tự dựng (bản dựng lại) | 60 | 1 | 1 |  |  |  |  | 1 | 1 |  |  | 1 | 1 | 1 |
+| M105 | Người trong tòa nhà | `mkPersonIndoor` | Tự dựng (bản dựng lại) | 269 | 2 | 4 | 6 | 6 | 5 | 4 | 6 | 3 | 6 | 5 | 5 | 2 |  |
+| M106 | Biển báo sàn ướt | `mkWetSign` | Tự dựng (bản dựng lại) | 71 | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 |
+| M107 | Cột cờ Việt Nam | `mkFlag` | Tự dựng (bản dựng lại) | 1 |  |  |  |  |  |  |  |  |  |  | 1 |  |  |
 
 ## Theo tầng
 

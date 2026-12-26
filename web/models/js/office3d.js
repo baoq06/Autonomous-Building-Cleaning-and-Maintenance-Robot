@@ -82,7 +82,7 @@ function monitorAt(b, x, y, z) {
   span(b, 'm3Plastic', [x - 0.026, x + 0.026], [y + 0.008, y + 0.26], [z - 0.055, z - 0.03], 0.004);
   span(b, 'm3Plastic', [x - 0.092, x + 0.092], [y, y + 0.01], [z - 0.085, z + 0.045], 0.004);
 }
-function keyboardAt(b, x, z) {
+export function keyboardAt(b, x, z) {
   span(b, 'm3Plastic', [x - 0.184, x + 0.184], [0, 0.014], [z - 0.07, z + 0.07], 0.005);
   for (let r = 0; r < 5; r++) for (let k = 0; k < 14; k++) {
     if (r === 4 && k > 3 && k < 8) continue;
@@ -91,7 +91,7 @@ function keyboardAt(b, x, z) {
   }
   span(b, 'm3Leather', [x - 0.079, x + 0.014], [0.012, 0.0185], [z + 0.032, z + 0.052]);
 }
-function mouseAt(b, x, z) {
+export function mouseAt(b, x, z) {
   b.add('m3Plastic', new THREE.SphereGeometry(1, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2).scale(0.03, 0.034, 0.055), pose(x, 0, z));
   span(b, 'm3SteelLight', [x - 0.004, x + 0.004], [0.026, 0.035], [z - 0.035, z - 0.014], 0.003);
 }
