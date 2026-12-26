@@ -3,68 +3,42 @@
 export const TOWER_HEIGHT = 68;
 export const HELIPAD_Y = 50.8;
 
-export const FLOORS = [
+// A layout is one interior design shared by several floors. Floors with the same layout have the
+// same furniture but their own dirt, wet floor and people (see setFloor in interiors.js).
+// ranges: [from, to] floor numbers, basements are negative (B1 = -1). Listed from the top down.
+export const LAYOUTS = [
+  { id: "mechanical", name: "Tầng kỹ thuật & mái", accent: "#94a3b8", ranges: [[66, 68]] },
+  { id: "office_exec", name: "Văn phòng cao cấp", accent: "#e0a458", ranges: [[53, 65]] },
+  { id: "helipad", name: "Sân trực thăng & Sky Bar", accent: "#eab308", ranges: [[52, 52]] },
+  { id: "skydeck", name: "Đài quan sát Skydeck", accent: "#38bdf8", ranges: [[49, 49]] },
+  { id: "office_rooms", name: "Văn phòng chia phòng", accent: "#a78bfa", ranges: [[27, 48]] },
+  { id: "office_open", name: "Văn phòng mở", accent: "#60a5fa", ranges: [[10, 26]] },
+  { id: "study", name: "Lớp học & thư viện", accent: "#34d399", ranges: [[7, 9]] },
   {
-    id: 52,
-    code: "T52",
-    key: "6",
-    name: "Sân đỗ trực thăng & VIP",
-    shortDesc: "Helipad • Lounge • Cờ Việt Nam",
-    accent: "#eab308",
-    yMin: 47.0,
-    yMax: 57.5,
+    id: "dining", name: "Khu ăn uống", accent: "#fb7185", ranges: [[5, 6], [50, 51]],
+    floorNames: { 50: "Café & ăn nhẹ", 51: "Nhà hàng" },
   },
-  {
-    id: 49,
-    code: "T49",
-    key: "5",
-    name: "Đài quan sát Skydeck",
-    shortDesc: "Toàn cảnh 360° • Sky Cafe",
-    accent: "#38bdf8",
-    yMin: 39.0,
-    yMax: 47.0,
-  },
-  {
-    id: 36,
-    code: "T36",
-    key: "4",
-    name: "Phòng Lab AI & Server",
-    shortDesc: "Lab AI • Data Center hạn chế",
-    accent: "#a78bfa",
-    yMin: 28.5,
-    yMax: 39.0,
-  },
-  {
-    id: 24,
-    code: "T24",
-    key: "3",
-    name: "Văn phòng & Phòng họp",
-    shortDesc: "Văn phòng Hạng A • Pantry",
-    accent: "#60a5fa",
-    yMin: 18.5,
-    yMax: 28.5,
-  },
-  {
-    id: 12,
-    code: "T12",
-    key: "2",
-    name: "Phòng học & Thư viện",
-    shortDesc: "Hội thảo • Thư viện yên tĩnh",
-    accent: "#34d399",
-    yMin: 8.5,
-    yMax: 18.5,
-  },
-  {
-    id: 1,
-    code: "T1",
-    key: "1",
-    name: "Đại sảnh & Trạm sạc",
-    shortDesc: "Lễ tân • Sảnh kính • Sạc Robot",
-    accent: "#f59e0b",
-    yMin: 0.0,
-    yMax: 8.5,
-  },
+  { id: "mall", name: "Trung tâm thương mại", accent: "#f472b6", ranges: [[2, 4]] },
+  { id: "lobby", name: "Sảnh & lễ tân", accent: "#f59e0b", ranges: [[1, 1]] },
+  { id: "parking", name: "Hầm xe & trạm sạc", accent: "#2dd4bf", ranges: [[-3, -1]] },
 ];
+
+export const floorCode = (n) => (n < 0 ? `B${-n}` : `T${n}`);
+
+// One storey is one unit tall on the tower model, so floor n spans y = n - 1 .. n
+export const FLOORS = LAYOUTS.flatMap((layout) => layout.ranges.flatMap(([from, to]) =>
+  Array.from({ length: to - from + 1 }, (_, i) => {
+    const id = from + i;
+    return {
+      id,
+      code: floorCode(id),
+      layout,
+      name: layout.floorNames?.[id] ?? layout.name,
+      accent: layout.accent,
+      band: id > 0 ? [id - 1, id] : null,
+    };
+  })
+)).sort((a, b) => a.id - b.id);
 
 export const FLOOR_MAP = Object.fromEntries(FLOORS.map((f) => [f.id, f]));
 
@@ -167,7 +141,7 @@ export const MOODS = {
 };
 
 export const ROBOT_SPECS = {
-  quiet_clean: { name: "R1 QuietClean", body: 0xd9e2ea, trim: 0x10b981, ring: 0x10b981 },
-  heavy_clean: { name: "R2 HeavyClean", body: 0xcbd5e1, trim: 0x2563eb, ring: 0x3b82f6 },
-  maint_bot:   { name: "R3 MaintBot",   body: 0x334155, trim: 0xf59e0b, ring: 0xf59e0b },
+  quiet_clean: { name: "R1 QuietClean", body: 0xd9e2ea, trim: 0x10b981, ring: 0x10b981, role: "Hút bụi êm", access: false, cleans: true },
+  heavy_clean: { name: "R2 HeavyClean", body: 0xcbd5e1, trim: 0x2563eb, ring: 0x3b82f6, role: "Chà sàn", access: false, cleans: true },
+  maint_bot:   { name: "R3 MaintBot",   body: 0x334155, trim: 0xf59e0b, ring: 0xf59e0b, role: "Kiểm tra thiết bị", access: true, cleans: false },
 };

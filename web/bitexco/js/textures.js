@@ -527,6 +527,34 @@ export function createInteriorFloorTextures(kind = "marble") {
         ctx.fillRect(x + 1, y + 1, 62, 62);
       }
     }
+  } else if (kind === "concrete") {
+    ctx.fillStyle = "#6d737b";
+    ctx.fillRect(0, 0, S, S);
+    for (let i = 0; i < 14000; i++) {
+      const v = 92 + (rand() * 44 | 0);
+      ctx.fillStyle = `rgba(${v},${v + 4},${v + 9},0.35)`;
+      ctx.fillRect(rand() * S, rand() * S, 3, 2);
+    }
+    bCtx.fillStyle = "#5c5c5c";
+    ctx.fillStyle = "rgba(40, 44, 50, 0.55)";
+    for (const p of [0, S / 2]) {
+      ctx.fillRect(p, 0, 2, S); ctx.fillRect(0, p, S, 2);
+      bCtx.fillRect(p, 0, 2, S); bCtx.fillRect(0, p, S, 2);
+    }
+  } else if (kind === "terrazzo") {
+    ctx.fillStyle = "#cbbfae";
+    ctx.fillRect(0, 0, S, S);
+    rCtx.fillStyle = "#5a5a5a";
+    rCtx.fillRect(0, 0, S, S);
+    const chips = ["#a68a6d", "#8d9698", "#e7ddcd", "#b9795c", "#6f6a63"];
+    for (let i = 0; i < 2600; i++) {
+      ctx.fillStyle = chips[rand() * chips.length | 0];
+      ctx.globalAlpha = 0.55;
+      ctx.fillRect(rand() * S, rand() * S, 2 + rand() * 4, 2 + rand() * 3);
+    }
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = "rgba(120, 100, 80, 0.5)";
+    for (let p = 0; p < S; p += 128) { ctx.fillRect(p, 0, 2, S); ctx.fillRect(0, p, S, 2); }
   } else if (kind === "hazard") {
     ctx.fillStyle = "#232830";
     ctx.fillRect(0, 0, S, S);

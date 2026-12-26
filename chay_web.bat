@@ -2,7 +2,7 @@
 setlocal
 title Robot ve sinh va bao tri toa nha
 cd /d "%~dp0"
-set "URL=http://localhost:8000"
+set "URL=http://localhost:8000/bitexco/"
 set "API=http://127.0.0.1:8000/api/building"
 set "PY=.venv\Scripts\python.exe"
 

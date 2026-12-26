@@ -1,0 +1,382 @@
+// Simulation panel: set up a problem on the current floor, run an algorithm, play the search
+// back step by step, then drive the robot along the route it found.
+
+import * as THREE from "three";
+import { cellToPos, keyOf, nearestCell, posToCell, RX, RZ, sameCell } from "./grid.js";
+import { createSimView } from "./sim-view.js";
+import { ALGORITHM_GROUPS, IS_SAMPLE, solve } from "./solver.js";
+
+const UNITS_PER_SECOND = 12; // timeline speed at 1x: one search step is one unit
+const MOVE_UNITS = 4;        // driving one cell takes as long as four search steps
+
+const $ = (id) => document.getElementById(id);
+const el = (tag, props = {}, ...kids) => {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...kids);
+  return node;
+};
+const cellName = ([r, c]) => `(${r}, ${c})`;
+const hex = (color) => `#${color.toString(16).padStart(6, "0")}`;
+
+export function createSimulation({ canvas, camera }) {
+  const view = createSimView();
+  const sim = {
+    floor: null,
+    robot: null,
+    goal: null,
+    placing: "goal", // what a click on the floor moves: "goal" | "robot"
+    runs: [],        // one per algorithm for the current problem, newest last
+    run: null,       // the run on the timeline
+    pos: 0,          // timeline position in units
+    playing: false,
+    busy: false,
+    speed: 1,
+  };
+
+  // ---- Problem ----
+  const options = () => ({
+    access: sim.robot.spec.access,
+    occupied: new Set(sim.floor.robots.filter((r) => r !== sim.robot).map((r) => keyOf(r.cell))),
+  });
+  const reachable = () => sim.floor.grid.reachable(sim.robot.cell, options());
+
+  // Rooms of this floor with the cell a robot would park on, or null when it cannot get there
+  function rooms() {
+    const cells = reachable().filter((cell) => !sameCell(cell, sim.robot.cell));
+    return sim.floor.labels
+      .filter(({ pos: [x, , z] }) => (x / RX) ** 2 + (z / RZ) ** 2 < 1)
+      .map(({ text, pos: [x, , z], restricted }) => ({
+        text,
+        cell: restricted && !sim.robot.spec.access ? null : nearestCell(cells, x, z),
+      }));
+  }
+
+  // Default goal: the room farthest from the robot, so the first run has something to show
+  function farthestRoom() {
+    const [r, c] = sim.robot.cell;
+    const distance = (cell) => Math.abs(cell[0] - r) + Math.abs(cell[1] - c);
+    return rooms().map((room) => room.cell).filter(Boolean).sort((a, b) => distance(b) - distance(a))[0] ?? null;
+  }
+
+  // A different problem makes the old results incomparable, so they are dropped
+  function problemChanged() {
+    sim.runs = [];
+    load(null);
+    renderSetup();
+  }
+
+  function selectRobot(robot) {
+    if (sim.robot) parkRobot();
+    sim.robot = robot;
+    const stillFine = sim.goal && !sameCell(sim.goal, robot.cell) && reachable().some((cell) => sameCell(cell, sim.goal));
+    if (!stillFine) sim.goal = farthestRoom();
+    problemChanged();
+  }
+
+  function whyNot(cell) {
+    const { grid } = sim.floor, key = keyOf(cell);
+    if (grid.blocked.has(key)) return "Ô này có đồ vật, robot không đứng được.";
+    if (grid.restricted.has(key) && !sim.robot.spec.access) return `${sim.robot.spec.name} không được vào khu hạn chế.`;
+    if (options().occupied.has(key)) return "Ô này đang có robot khác.";
+    if (sim.placing === "goal" && sameCell(cell, sim.robot.cell)) return "Robot đang đứng ở ô này, hãy chọn ô khác.";
+    if (sim.placing === "robot" && sameCell(cell, sim.goal)) return "Ô này là điểm đến, hãy chọn ô khác.";
+    return null;
+  }
+
+  function placeAt(cell) {
+    const problem = whyNot(cell);
+    if (problem) return say(problem, true);
+    if (sim.placing === "goal") sim.goal = cell;
+    else sim.robot.cell = cell;
+    problemChanged();
+  }
+
+  // ---- Timeline ----
+  const searchLength = () => sim.run?.steps.length ?? 0;
+  const moveCount = () => (sim.run?.path ? sim.run.path.length - 1 : 0);
+  const timelineEnd = () => {
+    if (!sim.run) return 0;
+    return sim.run.path ? searchLength() + moveCount() * MOVE_UNITS : searchLength() - 1;
+  };
+
+  function load(run) {
+    sim.run = run;
+    sim.pos = 0;
+    sim.playing = false;
+    view.showRoute(null);
+    drawn = null;
+    renderTimeline();
+    draw();
+  }
+
+  function play() {
+    if (!sim.run) return;
+    if (sim.pos >= timelineEnd()) sim.pos = 0;
+    sim.playing = true;
+    draw();
+  }
+
+  function pause() {
+    sim.playing = false;
+    draw();
+  }
+
+  function seek(pos) {
+    sim.playing = false;
+    sim.pos = THREE.MathUtils.clamp(pos, 0, timelineEnd());
+    draw();
+  }
+
+  // Jumps exactly one search step or one cell
+  function stepBy(direction) {
+    if (!sim.run) return;
+    const s = searchLength();
+    const size = sim.pos > s || (sim.pos === s && direction > 0) ? MOVE_UNITS : 1;
+    const offset = size === MOVE_UNITS ? s : 0;
+    const k = (sim.pos - offset) / size;
+    seek(offset + (direction > 0 ? Math.floor(k + 1e-6) + 1 : Math.ceil(k - 1e-6) - 1) * size);
+  }
+
+  async function run() {
+    if (!sim.goal || sim.busy) return;
+    const algorithm = $("sim-algorithm").value;
+    const limit = algorithm === "DLS" ? Math.max(0, Math.round(Number($("sim-limit").value) || 0)) : null;
+    const problem = { algorithm, limit, start: sim.robot.cell, goal: sim.goal, grid: sim.floor.grid, options: options() };
+    sim.busy = true;
+    sayHint();
+    renderRunButton();
+    try {
+      const result = await solve(problem);
+      // the problem may have been changed while waiting for an answer
+      if (!sim.robot || problem.start !== sim.robot.cell || problem.goal !== sim.goal) return;
+      const entry = { ...result, algorithm, limit, name: limit === null ? algorithm : `${algorithm} (limit ${limit})` };
+      sim.runs = [...sim.runs.filter((r) => r.name !== entry.name), entry];
+      load(entry);
+      renderResults();
+      play();
+    } catch (error) {
+      say(`Chưa chạy được ${algorithm}: ${error.message}`, true);
+    } finally {
+      sim.busy = false;
+      renderRunButton();
+    }
+  }
+
+  // ---- 3D ----
+  let drawn = null; // what the cells currently show, to avoid repainting every frame
+  let yaw = 0;
+
+  function parkRobot() {
+    const [x, z] = cellToPos(sim.robot.cell);
+    sim.robot.group.position.set(x, 0, z);
+  }
+
+  function draw() {
+    if (!sim.robot) return;
+    const s = searchLength();
+    const driving = !!sim.run?.path && sim.pos >= s;
+    const index = Math.min(Math.floor(sim.pos + 1e-6), s - 1);
+    const key = sim.run ? `${index}|${driving}` : null;
+    if (key !== drawn || !sim.run) {
+      view.showStep(sim.run ? sim.run.steps[index] : null, driving);
+      view.showRoute(driving ? sim.run.path : null, sim.robot.spec.ring);
+      drawn = key;
+    }
+
+    if (driving) {
+      const { path } = sim.run;
+      const t = (sim.pos - s) / MOVE_UNITS;
+      const i = Math.min(Math.floor(t + 1e-6), path.length - 2);
+      const [ax, az] = cellToPos(path[i]), [bx, bz] = cellToPos(path[i + 1]);
+      const k = THREE.MathUtils.clamp(t - i, 0, 1);
+      sim.robot.group.position.set(ax + (bx - ax) * k, 0, az + (bz - az) * k);
+      yaw = Math.atan2(bx - ax, bz - az);
+      if (!sim.playing) sim.robot.group.rotation.y = yaw;
+    } else {
+      parkRobot();
+    }
+    renderStatus(index, driving);
+  }
+
+  // ---- Panel ----
+  const algorithmSelect = $("sim-algorithm");
+  for (const { name, ready, items } of ALGORITHM_GROUPS) {
+    algorithmSelect.append(el("optgroup", { label: ready ? name : `${name} (làm sau)`, disabled: !ready },
+      ...items.map(([id, title]) => el("option", { value: id, textContent: id === title ? id : `${id}: ${title}` }))));
+  }
+  $("sim-sample").hidden = !IS_SAMPLE;
+  if (IS_SAMPLE) $("sim-caption").append(" (số liệu mẫu)");
+
+  function say(text, isProblem = false) {
+    $("sim-message").textContent = text;
+    $("sim-message").classList.toggle("problem", isProblem);
+  }
+
+  const sayHint = () => say(sim.placing === "goal" ? "Bấm lên sàn để dời điểm đến." : "Bấm lên sàn để dời robot.");
+
+  function renderSetup() {
+    $("sim-robots").replaceChildren(...sim.floor.robots.map((robot) => {
+      const button = el("button", { type: "button", className: "sim-robot", onclick: () => selectRobot(robot) },
+        el("span", { className: "sim-robot-dot" }), el("span", { className: "sim-robot-name", textContent: robot.spec.name }),
+        el("span", { className: "sim-robot-role", textContent: robot.spec.role }));
+      button.style.setProperty("--robot", hex(robot.spec.ring));
+      button.setAttribute("aria-pressed", robot === sim.robot);
+      return button;
+    }));
+
+    const list = rooms();
+    const current = list.findIndex((room) => sameCell(room.cell, sim.goal));
+    const select = $("sim-goal");
+    select.replaceChildren(...list.map((room, i) =>
+      el("option", { value: i, textContent: room.cell ? room.text : `${room.text}, robot không vào được`, disabled: !room.cell })));
+    if (current < 0) select.prepend(el("option", { value: "", textContent: sim.goal ? `Ô ${cellName(sim.goal)}` : "Chưa có điểm đến" }));
+    select.value = current < 0 ? "" : current;
+
+    document.querySelectorAll("[data-placing]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.placing === sim.placing));
+    sayHint();
+    view.setGoal(sim.goal);
+    view.setStart(sim.robot.cell, sim.robot.spec.ring);
+    renderResults();
+    renderRunButton();
+  }
+
+  function renderRunButton() {
+    const button = $("sim-run");
+    button.disabled = !sim.goal || sim.busy;
+    button.textContent = sim.busy ? "Đang tìm đường…" : `Chạy ${algorithmSelect.value}`;
+    $("sim-limit-field").hidden = algorithmSelect.value !== "DLS";
+  }
+
+  function renderResults() {
+    $("sim-results").hidden = !sim.runs.length;
+    $("sim-empty").hidden = !!sim.runs.length;
+    $("sim-rows").replaceChildren(...sim.runs.map((entry) => {
+      const replay = el("button", { type: "button", textContent: entry.name, title: "Xem lại", onclick: () => { load(entry); renderResults(); play(); } });
+      const row = el("tr", {}, el("th", { scope: "row" }, replay),
+        el("td", { textContent: entry.path ? entry.path.length - 1 : "–" }),
+        el("td", { textContent: entry.cost ?? "–" }),
+        el("td", { textContent: entry.steps.at(-1).explored.length }));
+      row.classList.toggle("current", entry === sim.run);
+      return row;
+    }));
+  }
+
+  // ---- Transport bar ----
+  const range = $("sim-range");
+
+  function renderTimeline() {
+    $("sim-transport").hidden = !sim.run;
+    document.body.classList.toggle("has-run", !!sim.run);
+    if (!sim.run) return;
+    const s = searchLength(), end = timelineEnd();
+    range.max = end;
+    const split = sim.run.path ? s / end : 1;
+    $("sim-transport").style.setProperty("--split", split);
+    $("sim-transport").style.setProperty("--robot", hex(sim.robot.spec.ring));
+    $("sim-phase-search").textContent = `Tìm đường, ${s} bước`;
+    $("sim-phase-drive").textContent = sim.run.path ? `Robot đi, ${moveCount()} ô` : "";
+  }
+
+  function renderStatus(index, driving) {
+    const button = $("sim-play");
+    button.classList.toggle("playing", sim.playing);
+    button.setAttribute("aria-label", sim.playing ? "Dừng" : "Chạy tiếp");
+    if (!sim.run) return;
+    const { steps, path, cost, name } = sim.run, step = steps[index], end = timelineEnd();
+    range.value = sim.pos;
+    $("sim-transport").style.setProperty("--fill", end ? sim.pos / end : 1);
+    $("sim-node").textContent = cellName(step.node);
+    $("sim-frontier").textContent = step.frontier.length;
+    $("sim-explored").textContent = step.explored.length;
+
+    let text;
+    if (driving) {
+      const done = Math.floor((sim.pos - searchLength()) / MOVE_UNITS + 1e-6);
+      text = done >= moveCount() ? `${name}: tới nơi, đi ${moveCount()} ô, chi phí ${cost}` : `${name}: robot đi ${done}/${moveCount()} ô`;
+    } else if (!path && sim.pos >= end) {
+      text = `${name}: không tìm được đường tới đích`;
+    } else {
+      text = `${name}: bước ${index + 1}/${steps.length}`;
+    }
+    $("sim-status").textContent = text;
+    range.setAttribute("aria-valuetext", text);
+  }
+
+  // ---- Events ----
+  $("sim-goal").addEventListener("change", (e) => {
+    const room = rooms()[e.target.value];
+    if (!room?.cell) return;
+    sim.goal = room.cell;
+    problemChanged();
+  });
+  document.querySelectorAll("[data-placing]").forEach((b) => b.addEventListener("click", () => {
+    sim.placing = b.dataset.placing;
+    renderSetup();
+  }));
+  algorithmSelect.addEventListener("change", renderRunButton);
+  $("sim-run").addEventListener("click", run);
+  $("sim-play").addEventListener("click", () => (sim.playing ? pause() : play()));
+  $("sim-back").addEventListener("click", () => stepBy(-1));
+  $("sim-next").addEventListener("click", () => stepBy(1));
+  $("sim-first").addEventListener("click", () => seek(0));
+  $("sim-speed").addEventListener("change", (e) => { sim.speed = Number(e.target.value); });
+  range.addEventListener("input", () => seek(Number(range.value)));
+
+  const raycaster = new THREE.Raycaster(), pointer = new THREE.Vector2(), hit = new THREE.Vector3();
+  const ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+  function cellUnder(e) {
+    pointer.set((e.clientX / window.innerWidth) * 2 - 1, 1 - (e.clientY / window.innerHeight) * 2);
+    raycaster.setFromCamera(pointer, camera);
+    if (!raycaster.ray.intersectPlane(ground, hit)) return null;
+    const cell = posToCell(hit.x, hit.z);
+    return sim.floor.grid.inside.has(keyOf(cell)) ? cell : null;
+  }
+  let down = null;
+  canvas.addEventListener("pointermove", (e) => {
+    if (!sim.floor || e.buttons) return;
+    const cell = cellUnder(e);
+    view.setHover(cell, !!cell && !whyNot(cell));
+    canvas.style.cursor = cell ? "pointer" : "grab";
+  });
+  canvas.addEventListener("pointerleave", () => view.setHover(null));
+  canvas.addEventListener("pointerdown", (e) => { down = [e.clientX, e.clientY]; });
+  canvas.addEventListener("pointerup", (e) => {
+    if (!sim.floor || !down || e.button !== 0 || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6) return;
+    const cell = cellUnder(e);
+    if (cell) placeAt(cell);
+  });
+
+  return {
+    enterFloor(floor) {
+      if (floor === sim.floor) return;
+      this.leaveFloor();
+      sim.floor = floor;
+      sim.goal = null;
+      floor.group.add(view.group);
+      selectRobot(floor.robots[0]);
+    },
+    leaveFloor() {
+      if (!sim.floor) return;
+      load(null);
+      parkRobot();
+      view.setHover(null);
+      sim.floor = sim.robot = sim.goal = null;
+    },
+    // [x, z] of the goal pin, or null
+    goalPosition: () => (sim.goal ? cellToPos(sim.goal) : null),
+    // true when there was something to play or pause
+    togglePlay() {
+      if (!sim.run) return false;
+      if (sim.playing) pause(); else play();
+      return true;
+    },
+    update(dt) {
+      if (!sim.playing) return;
+      sim.pos = Math.min(sim.pos + dt * UNITS_PER_SECOND * sim.speed, timelineEnd());
+      if (sim.pos >= timelineEnd()) sim.playing = false;
+      draw();
+      const turn = Math.atan2(Math.sin(yaw - sim.robot.group.rotation.y), Math.cos(yaw - sim.robot.group.rotation.y));
+      if (sim.pos >= searchLength()) sim.robot.group.rotation.y += turn * (1 - Math.exp(-dt * 14 * Math.max(1, sim.speed)));
+    },
+  };
+}

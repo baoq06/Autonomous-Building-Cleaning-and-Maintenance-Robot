@@ -327,11 +327,13 @@ export function createBitexcoTower() {
   const hitMeshes = [];
   const hitMat = new THREE.MeshBasicMaterial({ visible: false });
   for (const fl of FLOORS) {
-    const tMid = ((fl.yMin + fl.yMax) * 0.5) / TOWER_HEIGHT;
+    if (!fl.band) continue; // basements are under the street
+    const [yMin, yMax] = fl.band;
+    const tMid = ((yMin + yMax) * 0.5) / TOWER_HEIGHT;
     const { rx, rz, cx } = bitexcoProfile(tMid);
-    const cyl = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.0, fl.yMax - fl.yMin, 24), hitMat);
+    const cyl = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.0, yMax - yMin, 24), hitMat);
     cyl.scale.set(rx + 0.65, 1.0, rz + 0.65);
-    cyl.position.set(cx, (fl.yMin + fl.yMax) * 0.5, 0);
+    cyl.position.set(cx, (yMin + yMax) * 0.5, 0);
     cyl.userData.floorId = fl.id;
     group.add(cyl);
     hitMeshes.push(cyl);
@@ -355,52 +357,47 @@ export function createBitexcoTower() {
   });
   group.add(highlightGroup);
 
+  // target: { key, accent, bands: [[yMin, yMax], ...] } or null to clear
   let currentHighlighted = null;
-  function setHighlightFloor(floorObj) {
-    const id = floorObj ? floorObj.id : null;
-    if (id === currentHighlighted) return;
-    currentHighlighted = id;
-    while (highlightGroup.children.length > 0) {
-      const ch = highlightGroup.children.pop();
-      if (ch.geometry) ch.geometry.dispose();
-    }
-    if (!floorObj) {
-      highlightGroup.visible = false;
-      return;
-    }
-    const accentColor = new THREE.Color(floorObj.accent);
-    hlMat.color.copy(accentColor);
-    hlBandMat.color.copy(accentColor);
+  function setHighlight(target) {
+    const key = target ? target.key : null;
+    if (key === currentHighlighted) return;
+    currentHighlighted = key;
+    while (highlightGroup.children.length > 0) highlightGroup.children.pop().geometry.dispose();
+    highlightGroup.visible = !!target;
+    if (!target) return;
+    hlMat.color.set(target.accent);
+    hlBandMat.color.set(target.accent);
 
-    const t0 = Math.max(0.005, floorObj.yMin / TOWER_HEIGHT);
-    const t1 = Math.min(0.985, floorObj.yMax / TOWER_HEIGHT);
-    for (const t of [t0, t1]) {
-      const curve = new THREE.CatmullRomCurve3(buildCurveRingPoints(t, 0.30, 64), true);
-      highlightGroup.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 64, 0.18, 6, true), hlMat));
+    for (const [yMin, yMax] of target.bands) {
+      const t0 = THREE.MathUtils.clamp(yMin / TOWER_HEIGHT, 0.005, 0.972);
+      const t1 = Math.min(0.985, yMax / TOWER_HEIGHT);
+      for (const t of [t0, t1]) {
+        const curve = new THREE.CatmullRomCurve3(buildCurveRingPoints(t, 0.30, 64), true);
+        highlightGroup.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 64, 0.13, 6, true), hlMat));
+      }
+      const ptsBot = buildCurveRingPoints(t0, 0.28, 56);
+      const ptsTop = buildCurveRingPoints(t1, 0.28, 56);
+      const pos = [], idx = [];
+      for (let i = 0; i < ptsBot.length; i++) {
+        pos.push(ptsBot[i].x, ptsBot[i].y, ptsBot[i].z, ptsTop[i].x, ptsTop[i].y, ptsTop[i].z);
+      }
+      for (let i = 0; i < ptsBot.length - 1; i++) {
+        const p = i * 2;
+        idx.push(p, p + 1, p + 2, p + 1, p + 3, p + 2);
+      }
+      const bandGeom = new THREE.BufferGeometry();
+      bandGeom.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+      bandGeom.setIndex(idx);
+      highlightGroup.add(new THREE.Mesh(bandGeom, hlBandMat));
     }
-    const ptsBot = buildCurveRingPoints(t0, 0.28, 56);
-    const ptsTop = buildCurveRingPoints(t1, 0.28, 56);
-    const pos = [];
-    const idx = [];
-    for (let i = 0; i < ptsBot.length; i++) {
-      pos.push(ptsBot[i].x, ptsBot[i].y, ptsBot[i].z, ptsTop[i].x, ptsTop[i].y, ptsTop[i].z);
-    }
-    for (let i = 0; i < ptsBot.length - 1; i++) {
-      const a = i * 2, b = a + 1, c = a + 2, d = a + 3;
-      idx.push(a, b, c, b, d, c);
-    }
-    const bandGeom = new THREE.BufferGeometry();
-    bandGeom.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
-    bandGeom.setIndex(idx);
-    highlightGroup.add(new THREE.Mesh(bandGeom, hlBandMat));
-    highlightGroup.visible = true;
   }
 
   return {
     group,
     hitMeshes,
     facadeMat,
-    setHighlightFloor,
+    setHighlight,
     update(time, mood) {
       const attr = flagGeom.attributes.position;
       for (let i = 0; i < attr.count; i++) {

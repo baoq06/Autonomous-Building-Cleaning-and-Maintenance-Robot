@@ -13,6 +13,7 @@ import { FLOORS, FLOOR_MAP, MOODS } from "./config.js";
 import { createBitexcoTower } from "./bitexco.js";
 import { createCityEnvironment } from "./city.js";
 import { createInteriorManager } from "./interiors.js";
+import { createSimulation } from "./simulation.js";
 
 // ---- Renderer ----
 const canvas = document.getElementById("viewport");
@@ -157,15 +158,16 @@ const EXT_PRESETS = {
   "low": { pos: [60, 14, 88],  target: [6, 30, 0] },
   "top": { pos: [16, 146, 62], target: [6, 8, 0] },
 };
+// Interiors are framed between the side panels: `span` is the width that must stay visible
 const INT_PRESETS = {
-  "3D":  { pos: [8, 22, 35], target: [3.2, 0.8, 0] },
-  "low": { pos: [14, 10, 29], target: [3.2, 1.2, 0] },
-  "top": { pos: [3.2, 39, 7], target: [3.2, 0, 0] },
+  "3D":  { pos: [4.5, 25, 34], target: [0, 0, 1.6], span: 36 },
+  "low": { pos: [11, 10, 29], target: [0, 0, 1.2], span: 38 },
+  "top": { pos: [0, 40, 6], target: [0, 0, 1.4], span: 34 },
 };
 const INT52_PRESETS = {
-  "3D":  { pos: [11, 24, 52], target: [13.5, 1.0, 0] },
-  "low": { pos: [18, 12, 42], target: [13.5, 1.2, 0] },
-  "top": { pos: [13.5, 50, 9], target: [13.5, 0, 0] },
+  "3D":  { pos: [10, 25, 38], target: [6.6, 0, 1.6], span: 50 },
+  "low": { pos: [16, 12, 34], target: [6.6, 0, 1.2], span: 52 },
+  "top": { pos: [6.6, 50, 9], target: [6.6, 0, 1.4], span: 48 },
 };
 
 // Lights
@@ -196,6 +198,7 @@ scene.add(exteriorGroup);
 
 const interiors = createInteriorManager();
 for (const fObj of Object.values(interiors.floors)) scene.add(fObj.group);
+const simulation = createSimulation({ canvas, camera });
 
 // ---- State ----
 const state = {
@@ -215,9 +218,22 @@ function getPresets(viewMode, floorId) {
   return floorId === 52 ? INT52_PRESETS : INT_PRESETS;
 }
 
+// Moves an interior preset back until `span` fits in the gap between the two side panels
+function fitPreset({ pos, target, span }) {
+  if (!span) return { pos, target };
+  const w = window.innerWidth, h = window.innerHeight;
+  const gap = document.querySelector(".right-rail").getBoundingClientRect().left
+    - document.querySelector(".sim-panel").getBoundingClientRect().right;
+  const visible = 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * (Math.max(gap, w * 0.35) / h);
+  const at = new THREE.Vector3(...target);
+  const offset = new THREE.Vector3(...pos).sub(at).setLength(Math.min(span / visible, controls.maxDistance));
+  return { pos: offset.add(at).toArray(), target };
+}
+
 function moveCameraTo(presetName = "3D", instant = false) {
-  const p = getPresets(state.viewMode, state.currentFloor)[presetName];
-  if (!p) return;
+  const preset = getPresets(state.viewMode, state.currentFloor)[presetName];
+  if (!preset) return;
+  const p = fitPreset(preset);
   if (instant) {
     camera.position.set(...p.pos);
     controls.target.set(...p.target);
@@ -315,6 +331,7 @@ for (const fl of FLOORS) {
 
 function updateHUD() {
   const isExt = state.viewMode === "exterior";
+  document.body.dataset.view = state.viewMode;
   btnExterior.classList.toggle("active", isExt);
   document.querySelectorAll(".floor-btn").forEach((b) => {
     b.classList.toggle("active", !isExt && Number(b.dataset.floor) === state.currentFloor);
@@ -325,7 +342,7 @@ function updateHUD() {
   btnGrid.classList.toggle("active", !isExt && state.showGrid);
   btnOrbit.classList.toggle("active", state.autoOrbit);
   btnPause.classList.toggle("active", state.paused);
-  btnPause.textContent = state.paused ? "Tiếp tục" : "Tạm dừng";
+  btnPause.textContent = state.paused ? "Chạy cảnh" : "Dừng cảnh";
 
   // Keep sky visible behind interiors (no pitch-black empty void!)
   applyMood(state.mood);
@@ -355,7 +372,7 @@ function updateHUD() {
       <div class="info-row"><span class="info-lbl">Robot hoạt động</span><span class="info-val">${s.robotCount} robot</span></div>
       <div class="info-row"><span class="info-lbl">Nhân sự / khách</span><span class="info-val">${s.peopleCount} người</span></div>
       <div class="info-row"><span class="info-lbl">Ô trống lưới AI</span><span class="info-val">${s.walkableCells}/${s.totalCells} ô</span></div>
-      <div class="info-tip">Bật <b>Lưới AI (G)</b> để xem bản đồ ô trống sẵn sàng tích hợp thuật toán.</div>
+      <div class="info-tip">Bật <b>Lưới AI (G)</b> để xem ô trống, ô có đồ vật (xám) và khu hạn chế (đỏ).</div>
     `;
     rebuildRoomLabelDOM(fObj);
   }
@@ -393,6 +410,7 @@ function enterExterior(instant = false) {
   state.hoveredFloor = null;
   bitexco.setHighlightFloor(null);
   exteriorGroup.visible = true;
+  simulation.leaveFloor();
   interiors.hideAll();
   controls.minDistance = 14;
   controls.maxDistance = 195;
@@ -410,8 +428,10 @@ function enterFloor(floorId) {
   exteriorGroup.visible = false;
   interiors.setActive(floorId);
   interiors.get(floorId).setGridVisible(state.showGrid);
+  simulation.enterFloor(interiors.get(floorId));
   controls.minDistance = 10;
-  controls.maxDistance = 76;
+  controls.maxDistance = 90;
+  document.body.dataset.view = state.viewMode;
   moveCameraTo("3D", false);
   document.querySelectorAll(".ctrl-btn[data-preset]").forEach((x) => x.classList.toggle("active", x.dataset.preset === "3D"));
   updateHUD();
@@ -419,6 +439,9 @@ function enterFloor(floorId) {
 
 // ---- Events ----
 btnExterior.addEventListener("click", () => enterExterior());
+document.getElementById("sim-enter").addEventListener("click", () => enterFloor(1));
+// After a mouse click, give the keyboard back to the shortcuts below
+document.addEventListener("click", (e) => { if (e.detail) e.target.closest("button")?.blur(); });
 document.querySelectorAll(".mood-btn").forEach((b) => b.addEventListener("click", () => applyMood(b.dataset.mood)));
 document.querySelectorAll(".ctrl-btn[data-preset]").forEach((b) => {
   b.addEventListener("click", () => {
@@ -453,6 +476,8 @@ btnGrid.addEventListener("click", () => {
 });
 
 window.addEventListener("keydown", (e) => {
+  if (e.target.closest?.("select, input:not([type=range])") || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.code === "Space" && e.target.closest?.("button")) return;
   if (e.key === "0" || e.key === "Escape") enterExterior();
   else if (e.key >= "1" && e.key <= "6") {
     const fl = FLOORS.find((f) => f.key === e.key);
@@ -462,7 +487,7 @@ window.addEventListener("keydown", (e) => {
     document.querySelectorAll(".ctrl-btn[data-preset]").forEach((x) => x.classList.toggle("active", x.dataset.preset === "3D"));
   } else if (e.key.toLowerCase() === "l" && state.viewMode === "interior") btnLabels.click();
   else if (e.key.toLowerCase() === "g" && state.viewMode === "interior") btnGrid.click();
-  else if (e.code === "Space") { e.preventDefault(); btnPause.click(); }
+  else if (e.code === "Space") { e.preventDefault(); if (!simulation.togglePlay()) btnPause.click(); }
 });
 
 const raycaster = new THREE.Raycaster();
@@ -551,6 +576,8 @@ function animate(now) {
     }
   }
 
+  if (state.viewMode === "interior") simulation.update(dt);
+
   if (state.camLerp) {
     const k = 1 - Math.exp(-dt * 6.5);
     camera.position.lerp(state.camLerp.pos, k);
@@ -563,8 +590,14 @@ function animate(now) {
   controls.update();
 
   if (state.viewMode === "interior" && state.showLabels) {
+    const goal = simulation.goalPosition();
     for (const item of roomLabelEls) {
-      tmpProj.copy(item.pos).project(camera);
+      tmpProj.copy(item.pos);
+      // Lift the label of the goal room clear of the goal pin
+      const isGoal = !!goal && Math.hypot(goal[0] - item.pos.x, goal[1] - item.pos.z) < 2.4;
+      if (isGoal) tmpProj.y = Math.max(tmpProj.y, 3.4);
+      item.el.classList.toggle("goal", isGoal);
+      tmpProj.project(camera);
       if (tmpProj.z > 1) {
         item.el.style.display = "none";
       } else {

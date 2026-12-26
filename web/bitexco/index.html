@@ -8,13 +8,13 @@
   <script type="importmap">
     {
       "imports": {
-        "three": "./node_modules/three/build/three.module.js",
-        "three/addons/": "./node_modules/three/examples/jsm/"
+        "three": "./vendor/three/three.module.min.js",
+        "three/addons/": "./vendor/three/addons/"
       }
     }
   </script>
 </head>
-<body>
+<body data-view="exterior">
   <canvas id="viewport"></canvas>
 
   <!-- Floating 3D projected labels (interior room names) -->
@@ -82,8 +82,77 @@
     </section>
   </aside>
 
+  <!-- Simulation Panel -->
+  <aside class="glass-card sim-panel" aria-label="Mô phỏng robot">
+    <div class="section-label">
+      <span>MÔ PHỎNG ROBOT</span>
+      <span class="section-chip" id="sim-sample" title="Chưa gắn thuật toán thật: mọi thuật toán đang cho cùng một kết quả mẫu">Dữ liệu mẫu</span>
+    </div>
+
+    <div class="sim-invite">
+      <p>Vào một tầng để đặt robot, chọn thuật toán và xem robot tự tìm đường.</p>
+      <button type="button" class="sim-run-btn" id="sim-enter">Vào tầng T1</button>
+    </div>
+
+    <div class="sim-setup">
+      <div class="sim-robots" id="sim-robots" role="group" aria-label="Chọn robot"></div>
+
+      <label class="sim-field">
+        <span>Điểm đến</span>
+        <select id="sim-goal"></select>
+      </label>
+      <div class="sim-placing" role="group" aria-label="Bấm lên sàn để dời">
+        <button type="button" data-placing="goal">Dời điểm đến</button>
+        <button type="button" data-placing="robot">Dời robot</button>
+      </div>
+      <p class="sim-message" id="sim-message" role="status"></p>
+
+      <div class="sim-algorithm-row">
+        <label class="sim-field">
+          <span>Thuật toán</span>
+          <select id="sim-algorithm"></select>
+        </label>
+        <label class="sim-field sim-limit" id="sim-limit-field" hidden>
+          <span>Limit</span>
+          <input id="sim-limit" type="number" min="0" max="60" value="12" />
+        </label>
+      </div>
+      <button type="button" class="sim-run-btn" id="sim-run">Chạy</button>
+
+      <div class="sim-compare">
+        <table id="sim-results" hidden>
+          <caption id="sim-caption">So sánh trên cùng một đề</caption>
+          <thead><tr><th scope="col">Thuật toán</th><th scope="col">Số ô đi</th><th scope="col">Chi phí</th><th scope="col">Đã xét</th></tr></thead>
+          <tbody id="sim-rows"></tbody>
+        </table>
+        <p class="sim-message" id="sim-empty">Chạy nhiều thuật toán trên cùng một đề để so sánh kết quả ở đây.</p>
+      </div>
+    </div>
+  </aside>
+
   <!-- Bottom Floating Camera & Scene Controls -->
   <footer class="bottom-dock">
+    <section class="glass-card sim-transport" id="sim-transport" aria-label="Phát lại quá trình tìm đường" hidden>
+      <div class="sim-readout">
+        <span class="sim-status" id="sim-status"></span>
+        <span class="sim-key node">Node <b id="sim-node"></b></span>
+        <span class="sim-key frontier">Frontier <b id="sim-frontier"></b></span>
+        <span class="sim-key explored">Explored <b id="sim-explored"></b></span>
+      </div>
+      <div class="sim-player">
+        <button type="button" id="sim-first" aria-label="Về đầu" title="Về đầu"><svg viewBox="0 0 16 16"><path d="M3 3h2v10H3zM13 3v10L6 8z"/></svg></button>
+        <button type="button" id="sim-back" aria-label="Lùi một bước" title="Lùi một bước"><svg viewBox="0 0 16 16"><path d="M11 3v10L4 8z"/></svg></button>
+        <button type="button" id="sim-play" class="sim-play"><svg class="ico-play" viewBox="0 0 16 16"><path d="M4 2.5v11L13.5 8z"/></svg><svg class="ico-pause" viewBox="0 0 16 16"><path d="M4 3h3v10H4zM9 3h3v10H9z"/></svg></button>
+        <button type="button" id="sim-next" aria-label="Tới một bước" title="Tới một bước"><svg viewBox="0 0 16 16"><path d="M5 3v10l7-5z"/></svg></button>
+        <div class="sim-timeline">
+          <input type="range" id="sim-range" min="0" max="1" step="1" value="0" aria-label="Dòng thời gian" />
+          <div class="sim-phases"><span id="sim-phase-search"></span><span id="sim-phase-drive"></span></div>
+        </div>
+        <select id="sim-speed" aria-label="Tốc độ">
+          <option value="0.25">0.25x</option><option value="0.5">0.5x</option><option value="1" selected>1x</option><option value="2">2x</option><option value="4">4x</option>
+        </select>
+      </div>
+    </section>
     <div class="glass-pill ctrl-bar">
       <button class="ctrl-btn active" data-preset="3D">3D</button>
       <button class="ctrl-btn" data-preset="low">Góc thấp</button>
@@ -91,13 +160,13 @@
       <span class="ctrl-sep"></span>
       <button class="ctrl-btn" id="btn-orbit">Tự xoay</button>
       <button class="ctrl-btn" id="btn-reset">Đặt lại</button>
-      <button class="ctrl-btn" id="btn-pause">Tạm dừng</button>
+      <button class="ctrl-btn" id="btn-pause">Dừng cảnh</button>
       <span class="ctrl-sep"></span>
       <button class="ctrl-btn active" id="btn-labels" disabled>Nhãn phòng</button>
       <button class="ctrl-btn" id="btn-grid" disabled>Lưới AI</button>
     </div>
     <div class="shortcut-hint">
-      Kéo chuột: xoay 360° &nbsp;•&nbsp; Cuộn: zoom &nbsp;•&nbsp; Chuột phải: dịch chuyển &nbsp;•&nbsp; Phím 0–6: đổi tầng &nbsp;•&nbsp; Space: tạm dừng
+      Kéo chuột: xoay 360° &nbsp;•&nbsp; Cuộn: zoom &nbsp;•&nbsp; Chuột phải: dịch chuyển &nbsp;•&nbsp; Phím 0–6: đổi tầng &nbsp;•&nbsp; Space: dừng / chạy
     </div>
   </footer>
 

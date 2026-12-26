@@ -3,6 +3,7 @@
 
 import * as THREE from "three";
 import { FLOOR_MAP, ROBOT_SPECS } from "./config.js";
+import { cellToPos, collectSolids, FloorGrid, keyOf, nearestCell, RX, RZ } from "./grid.js";
 import {
   createHelipadTexture,
   createInteriorFloorTextures,
@@ -10,22 +11,6 @@ import {
   createRadialGlowTexture,
   createVietnamFlagTexture,
 } from "./textures.js";
-
-// Elliptical floorplate dimensions (in interior scene units)
-const RX = 15.5;
-const RZ = 9.8;
-const GRID_W = 14;
-const GRID_H = 10;
-
-function cellToPos(r, c) {
-  return [(c - (GRID_W - 1) * 0.5) * 1.9, (r - (GRID_H - 1) * 0.5) * 1.65];
-}
-
-function insideEllipse(x, z, scale = 0.90) {
-  const nx = x / (RX * scale);
-  const nz = z / (RZ * scale);
-  return nx * nx + nz * nz <= 1.0;
-}
 
 function buildEllipseShape(rx, rz, segs = 64) {
   const s = new THREE.Shape();
@@ -185,6 +170,7 @@ function mkChargingDock(pulseMats, idx = 0) {
   const led = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.10, 0.05), glowM);
   led.position.set(0, 0.92, -0.29);
   g.add(pad, ring, tower, led);
+  g.userData.walkable = true;
   return g;
 }
 
@@ -426,6 +412,9 @@ function buildInteriorFloor(floorId) {
   fillLight.position.set(0, 7.2, 2.0);
   group.add(fillLight);
 
+  // Everything added from here on is something a robot can bump into
+  const firstSolid = group.children.length;
+
   // Common vertical core (Elevators on West, Staircase on East)
   const elev = mkElevatorBank();
   elev.position.set(-12.2, 0, 0);
@@ -446,8 +435,6 @@ function buildInteriorFloor(floorId) {
 
   // Floor-specific realistic furnishings & room labels
   const labels = [];
-  const blockedCells = new Set();
-  const restrictedCells = new Set();
   const robots = [];
   const people = [];
 
@@ -495,9 +482,9 @@ function buildInteriorFloor(floorId) {
       { text: "Đại sảnh Bitexco", pos: [-2.5, 2.2, 4.2], restricted: false },
       { text: "Kho kỹ thuật (Hạn chế)", pos: [6.8, 2.2, -4.6], restricted: true }
     );
-    robots.push({ type: "quiet_clean", path: [[-5, 2.2], [4, 2.2], [4, 5.8], [-3, 5.8]] });
-    robots.push({ type: "heavy_clean", path: [[-8.5, 0], [6.5, 0], [6.5, 1.5], [-8.5, 1.5]] });
-    robots.push({ type: "maint_bot", path: [[-7, -3.5], [-2, -3.5], [-2, -0.8], [-7, -0.8]] });
+    robots.push({ type: "quiet_clean", home: [-5, 2.2] });
+    robots.push({ type: "heavy_clean", home: [-8.5, 0] });
+    robots.push({ type: "maint_bot", home: [-7, -3.5] });
     people.push({ shirt: 0x3b82f6, path: [[-10, 0.6], [8, 0.6]] });
     people.push({ shirt: 0xec4899, path: [[5, 4.5], [-1, 3.2], [-4, 0.5]] });
   } else if (floorId === 12) {
@@ -527,8 +514,8 @@ function buildInteriorFloor(floorId) {
       { text: "Phòng Hội thảo / Học", pos: [-5.8, 2.8, -2.2], restricted: false },
       { text: "Thư viện yên tĩnh", pos: [5.4, 2.8, 0.6], restricted: false }
     );
-    robots.push({ type: "quiet_clean", path: [[1.6, 0.8], [1.6, 5.2], [7.8, 5.2], [7.8, 0.8]] });
-    robots.push({ type: "heavy_clean", path: [[-10.2, 0], [-1.5, 0], [-1.5, 6.2], [-10.2, 6.2]] });
+    robots.push({ type: "quiet_clean", home: [1.6, 0.8] });
+    robots.push({ type: "heavy_clean", home: [-10.2, 0] });
     people.push({ shirt: 0xf59e0b, path: [[2.2, -3.2], [7.2, -3.2], [7.2, 2.4]] });
   } else if (floorId === 24) {
     // T24: Grade-A Corporate Offices, Executive Boardroom & Coffee Pantry
@@ -557,8 +544,8 @@ function buildInteriorFloor(floorId) {
       { text: "Phòng họp điều hành", pos: [5.0, 2.6, -3.2], restricted: false },
       { text: "Pantry & Cà phê", pos: [5.4, 2.4, 4.4], restricted: false }
     );
-    robots.push({ type: "quiet_clean", path: [[-9.5, 1.5], [1.8, 1.5], [1.8, 5.4], [-9.5, 5.4]] });
-    robots.push({ type: "maint_bot", path: [[1.6, -0.5], [8.5, -0.5], [8.5, 2.5], [1.6, 2.5]] });
+    robots.push({ type: "quiet_clean", home: [-9.5, 1.5] });
+    robots.push({ type: "maint_bot", home: [1.6, -0.5] });
     people.push({ shirt: 0x0ea5e9, path: [[-8.5, 1.4], [4.5, 1.4]] });
     people.push({ shirt: 0x10b981, path: [[3.2, 2.6], [7.2, 2.6]] });
   } else if (floorId === 36) {
@@ -586,8 +573,8 @@ function buildInteriorFloor(floorId) {
       { text: "Phòng Server (Hạn chế)", pos: [5.6, 3.2, -2.5], restricted: true },
       { text: "Trạm sạc phụ", pos: [-5.0, 2.2, 5.6], restricted: false }
     );
-    robots.push({ type: "maint_bot", path: [[-9.2, -1.1], [0.2, -1.1], [0.2, 4.2], [-9.2, 4.2]] });
-    robots.push({ type: "quiet_clean", path: [[-8.6, 3.8], [0.5, 3.8]] });
+    robots.push({ type: "maint_bot", home: [-9.2, -1.1] });
+    robots.push({ type: "quiet_clean", home: [-8.6, 3.8] });
     people.push({ shirt: 0xf8fafc, path: [[-5.2, -1.2], [-1.2, -1.2], [-1.2, 3.6]] });
   } else if (floorId === 49) {
     // T49: Saigon Skydeck Panoramic Observatory + Sky Cafe
@@ -620,7 +607,7 @@ function buildInteriorFloor(floorId) {
       { text: "Đài quan sát 360°", pos: [0, 2.7, -4.6], restricted: false },
       { text: "Sky Cafe Lounge", pos: [-0.5, 2.3, 4.4], restricted: false }
     );
-    robots.push({ type: "quiet_clean", path: [[-8.2, 0.5], [8.2, 0.5], [8.2, 2.4], [-8.2, 2.4]] });
+    robots.push({ type: "quiet_clean", home: [-8.2, 0.5] });
     people.push({ shirt: 0xec4899, path: [[-7, -4.2], [0, -5.2], [7, -4.2]] });
     people.push({ shirt: 0xf59e0b, path: [[4, 1.5], [-4, 1.5]] });
   } else {
@@ -683,18 +670,28 @@ function buildInteriorFloor(floorId) {
       { text: "Helipad Bitexco (H)", pos: [padX, 4.2, 0.0], restricted: true },
       { text: "Trạm sạc Robot T52", pos: [3.6, 2.2, -4.6], restricted: false }
     );
-    robots.push({ type: "maint_bot", path: [[-1.5, 0], [8.5, 0], [8.5, 2.2], [-1.5, 2.2]] });
-    robots.push({ type: "quiet_clean", path: [[-8.2, 0.2], [0.5, 0.2], [0.5, 4.8], [-8.2, 4.8]] });
+    robots.push({ type: "maint_bot", home: [-1.5, 0] });
+    robots.push({ type: "quiet_clean", home: [-8.2, 0.2] });
     people.push({ shirt: 0x3b82f6, path: [[1, 0.6], [10.5, 0.6]] });
   }
 
-  // Instantiate robots & indoor people
+  const grid = new FloorGrid(
+    collectSolids(group.children.slice(firstSolid)),
+    (x, z) => (floorId === 36 && x > 1.8 && z < 2.2) || (floorId === 1 && x > 4.6 && z < -2.4)
+  );
+
+  // Instantiate robots & indoor people. Robots wait on a free cell until a simulation drives them.
+  const taken = new Set();
   const robotObjs = robots.map((cfg) => {
     const r = mkRobot(cfg.type);
-    const [sx, sz] = cfg.path[0];
+    const spec = ROBOT_SPECS[cfg.type];
+    const free = grid.cells.filter((cell) => grid.passable(cell, { access: spec.access, occupied: taken }));
+    const cell = nearestCell(free, ...cfg.home);
+    taken.add(keyOf(cell));
+    const [sx, sz] = cellToPos(cell);
     r.group.position.set(sx, 0, sz);
     group.add(r.group);
-    return { ...r, path: cfg.path, idx: 0, x: sx, z: sz, speed: 2.2, phase: Math.random() * 6 };
+    return { ...r, type: cfg.type, spec, cell, phase: Math.random() * 6 };
   });
   const peopleObjs = people.map((cfg) => {
     const p = mkPersonIndoor(cfg.shirt);
@@ -704,33 +701,33 @@ function buildInteriorFloor(floorId) {
     return { ...p, path: cfg.path, idx: 0, x: sx, z: sz, speed: 1.45, phase: Math.random() * 6, yaw: 0 };
   });
 
-  // Toggleable AI Grid overlay (14 x 10 grid clipped inside elliptical floorplate)
+  // Toggleable AI Grid overlay: cyan = free, red = restricted, grey = furniture or wall
   const gridGroup = new THREE.Group();
   gridGroup.visible = false;
+  const GRID_STYLE = {
+    free: { fill: 0x06b6d4, line: 0x22d3ee, opacity: 0.20 },
+    restricted: { fill: 0xef4444, line: 0xf87171, opacity: 0.36 },
+    blocked: { fill: 0x1e293b, line: 0x475569, opacity: 0.62 },
+  };
   let walkableCount = 0;
-  let totalCount = 0;
-  for (let r = 0; r < GRID_H; r++) {
-    for (let c = 0; c < GRID_W; c++) {
-      const [gx, gz] = cellToPos(r, c);
-      if (!insideEllipse(gx, gz, 0.90)) continue;
-      totalCount++;
-      const isRes = (floorId === 36 && gx > 1.8 && gz < 2.2) || (floorId === 1 && gx > 4.6 && gz < -2.4);
-      if (!isRes) walkableCount++;
-      const color = isRes ? 0xef4444 : 0x06b6d4;
-      const tile = new THREE.Mesh(
-        new THREE.PlaneGeometry(1.72, 1.48),
-        new THREE.MeshBasicMaterial({ color, transparent: true, opacity: isRes ? 0.36 : 0.20, side: THREE.DoubleSide, depthWrite: false })
-      );
-      tile.rotation.x = -Math.PI / 2;
-      tile.position.set(gx, 0.06, gz);
-      const border = new THREE.LineSegments(
-        new THREE.EdgesGeometry(new THREE.PlaneGeometry(1.76, 1.52)),
-        new THREE.LineBasicMaterial({ color: isRes ? 0xf87171 : 0x22d3ee, transparent: true, opacity: 0.78 })
-      );
-      border.rotation.x = -Math.PI / 2;
-      border.position.set(gx, 0.065, gz);
-      gridGroup.add(tile, border);
-    }
+  for (const cell of grid.cells) {
+    const [gx, gz] = cellToPos(cell);
+    const kind = grid.blocked.has(keyOf(cell)) ? "blocked" : grid.restricted.has(keyOf(cell)) ? "restricted" : "free";
+    if (kind === "free") walkableCount++;
+    const style = GRID_STYLE[kind];
+    const tile = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.72, 1.48),
+      new THREE.MeshBasicMaterial({ color: style.fill, transparent: true, opacity: style.opacity, side: THREE.DoubleSide, depthWrite: false })
+    );
+    tile.rotation.x = -Math.PI / 2;
+    tile.position.set(gx, 0.06, gz);
+    const border = new THREE.LineSegments(
+      new THREE.EdgesGeometry(new THREE.PlaneGeometry(1.76, 1.52)),
+      new THREE.LineBasicMaterial({ color: style.line, transparent: true, opacity: 0.78 })
+    );
+    border.rotation.x = -Math.PI / 2;
+    border.position.set(gx, 0.065, gz);
+    gridGroup.add(tile, border);
   }
   group.add(gridGroup);
 
@@ -739,33 +736,23 @@ function buildInteriorFloor(floorId) {
     meta,
     group,
     labels,
+    grid,
+    robots: robotObjs,
     gridGroup,
     stats: {
       rooms: labels.map((l) => ({ name: l.text, restricted: l.restricted })),
       robotCount: robotObjs.length,
       peopleCount: peopleObjs.length,
       walkableCells: walkableCount,
-      totalCells: totalCount,
+      totalCells: grid.cells.length,
     },
     setGridVisible(v) {
       gridGroup.visible = v;
     },
     update(dt, time) {
-      // Robots patrol smoothly
+      // Lidar rings pulse; the simulation moves the robots themselves
       for (const bot of robotObjs) {
         bot.phase += dt * 3.0;
-        const ni = (bot.idx + 1) % bot.path.length;
-        const [tx, tz] = bot.path[ni];
-        const dx = tx - bot.x, dz = tz - bot.z;
-        const d = Math.hypot(dx, dz);
-        if (d <= bot.speed * dt + 0.04) {
-          bot.x = tx; bot.z = tz; bot.idx = ni;
-        } else {
-          bot.x += (dx / d) * bot.speed * dt;
-          bot.z += (dz / d) * bot.speed * dt;
-          bot.group.rotation.y = Math.atan2(dx, dz);
-        }
-        bot.group.position.set(bot.x, 0, bot.z);
         const pulse = 0.92 + 0.28 * Math.sin(bot.phase);
         bot.lidarRing.scale.setScalar(pulse);
         bot.lidarRing.material.opacity = 0.85 - (pulse - 0.92) * 1.4;

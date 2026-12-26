@@ -536,6 +536,10 @@ html, body {
   color: #fecaca;
 }
 
+.room-label.goal {
+  border-color: var(--gold);
+}
+
 /* Loading Overlay */
 .loading-overlay {
   position: fixed;
@@ -597,5 +601,472 @@ html, body {
   }
   .right-rail {
     width: 240px;
+  }
+}
+
+/* ---- Simulation panel ---- */
+:root {
+  /* Same hues as COLORS in js/sim-view.js, lighter here because the panel is dark */
+  --sim-node: #ff7a3d;
+  --sim-frontier: #4b9dff;
+  --sim-explored: #2cc791;
+  --field-bg: rgba(255, 255, 255, 0.07);
+  --field-border: rgba(255, 255, 255, 0.18);
+  color-scheme: dark;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+.sim-panel,
+.right-rail,
+.right-rail * {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.28) transparent;
+}
+
+:focus-visible {
+  outline: 2px solid #7dd3fc;
+  outline-offset: 2px;
+}
+
+.sim-panel {
+  position: fixed;
+  top: 84px;
+  left: 18px;
+  width: 288px;
+  max-height: calc(100vh - 102px);
+  padding: 13px 14px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow-y: auto;
+  z-index: 20;
+  font-size: 12.5px;
+}
+
+body[data-view="exterior"] .sim-setup,
+body[data-view="interior"] .sim-invite {
+  display: none;
+}
+
+.sim-invite {
+  display: grid;
+  gap: 12px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.sim-setup {
+  display: grid;
+  gap: 10px;
+}
+
+.sim-robots {
+  display: grid;
+  gap: 5px;
+}
+
+.sim-robot {
+  display: grid;
+  grid-template-columns: 12px auto 1fr;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 10px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.sim-robot:hover {
+  background: var(--field-bg);
+}
+
+.sim-robot[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--robot) 18%, transparent);
+  border-color: var(--robot);
+}
+
+.sim-robot-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--robot);
+}
+
+.sim-robot-name {
+  font-weight: 600;
+}
+
+.sim-robot-role {
+  color: var(--text-secondary);
+  text-align: right;
+}
+
+.sim-field {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  color: var(--text-secondary);
+}
+
+.sim-field select,
+.sim-field input,
+#sim-speed {
+  width: 100%;
+  height: 34px;
+  padding: 0 8px;
+  border: 1px solid var(--field-border);
+  border-radius: 9px;
+  background: var(--field-bg);
+  color: var(--text-primary);
+  font: inherit;
+  text-overflow: ellipsis;
+}
+
+.sim-field option,
+.sim-field optgroup,
+#sim-speed option {
+  background: #131d2f;
+  color: #f4f7fc;
+}
+
+.sim-field option:disabled {
+  color: #8291ab;
+}
+
+.sim-placing {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  padding: 3px;
+  border-radius: 9px;
+  background: rgba(4, 9, 18, 0.45);
+}
+
+.sim-placing button {
+  height: 28px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  cursor: pointer;
+}
+
+.sim-placing button:hover {
+  color: var(--text-primary);
+}
+
+.sim-placing button[aria-pressed="true"] {
+  background: rgba(255, 255, 255, 0.15);
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.sim-message {
+  min-height: 17px;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+
+.sim-message.problem {
+  color: #fdba9b;
+}
+
+.sim-algorithm-row {
+  display: flex;
+  gap: 8px;
+}
+
+.sim-algorithm-row .sim-field:first-child {
+  flex: 1;
+}
+
+.sim-limit {
+  width: 64px;
+}
+
+.sim-run-btn {
+  height: 38px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--accent-strong);
+  color: #04121f;
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.sim-run-btn:hover:not(:disabled) {
+  background: var(--accent);
+}
+
+.sim-run-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.sim-compare {
+  padding-top: 10px;
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.sim-compare table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.sim-compare caption {
+  padding-bottom: 6px;
+  text-align: left;
+  color: var(--text-secondary);
+}
+
+.sim-compare th,
+.sim-compare td {
+  padding: 5px 6px;
+  font-weight: 400;
+  text-align: right;
+}
+
+.sim-compare thead th {
+  font-size: 11.5px;
+  color: var(--text-secondary);
+}
+
+.sim-compare th:first-child {
+  padding-left: 0;
+  text-align: left;
+}
+
+.sim-compare tbody tr {
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.sim-compare tbody button {
+  border: 0;
+  background: none;
+  color: var(--text-primary);
+  font: inherit;
+  text-align: left;
+  text-decoration: underline;
+  text-decoration-color: rgba(255, 255, 255, 0.3);
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.sim-compare tr.current button,
+.sim-compare tr.current td {
+  font-weight: 700;
+}
+
+/* ---- Search playback ---- */
+.sim-transport {
+  width: 100%;
+  padding: 11px 14px 9px;
+  display: grid;
+  gap: 8px;
+  pointer-events: auto;
+  font-size: 12.5px;
+}
+
+.sim-readout {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+}
+
+.sim-status {
+  flex: 1;
+  min-width: 190px;
+  font-weight: 600;
+}
+
+.sim-key {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.sim-key::before {
+  content: "";
+  width: 11px;
+  height: 11px;
+  border-radius: 3px;
+  background: var(--key);
+}
+
+.sim-key.node { --key: var(--sim-node); }
+.sim-key.frontier { --key: var(--sim-frontier); }
+.sim-key.explored { --key: var(--sim-explored); }
+
+/* fixed width so the row does not jitter while the numbers run */
+.sim-key b {
+  min-width: 2.2ch;
+  color: var(--text-primary);
+}
+
+.sim-key.node b {
+  min-width: 5.4ch;
+}
+
+.sim-player {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.sim-player button {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.sim-player button:hover {
+  background: rgba(255, 255, 255, 0.13);
+}
+
+.sim-player svg {
+  width: 15px;
+  height: 15px;
+  fill: currentColor;
+}
+
+.sim-player .sim-play {
+  background: #f4f7fc;
+  color: #0d1626;
+}
+
+.sim-player .sim-play:hover {
+  background: #ffffff;
+}
+
+.sim-play .ico-pause,
+.sim-play.playing .ico-play {
+  display: none;
+}
+
+.sim-play.playing .ico-pause {
+  display: block;
+}
+
+.sim-timeline {
+  flex: 1;
+  min-width: 0;
+  margin: 0 8px;
+}
+
+/* One track, two phases: the search in the explored colour, the drive in the robot's colour */
+#sim-range {
+  --at-split: calc(7px + (100% - 14px) * var(--split));
+  --at-fill: calc(7px + (100% - 14px) * var(--fill));
+  appearance: none;
+  -webkit-appearance: none;
+  display: block;
+  width: 100%;
+  height: 32px;
+  background:
+    linear-gradient(to right, transparent var(--at-fill), rgba(13, 21, 35, 0.66) var(--at-fill)) center / 100% 8px no-repeat,
+    linear-gradient(to right, var(--sim-explored) calc(var(--at-split) - 1.5px), #0d1626 calc(var(--at-split) - 1.5px), #0d1626 calc(var(--at-split) + 1.5px), var(--robot) calc(var(--at-split) + 1.5px)) center / 100% 8px no-repeat;
+  cursor: pointer;
+}
+
+#sim-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 1px 5px rgba(0, 0, 0, 0.5);
+}
+
+#sim-range::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border: 0;
+  border-radius: 50%;
+  background: #ffffff;
+}
+
+.sim-phases {
+  display: grid;
+  grid-template-columns: calc(7px + (100% - 14px) * var(--split)) 1fr;
+  font-size: 11.5px;
+  color: var(--text-secondary);
+}
+
+.sim-phases span {
+  padding-right: 8px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#sim-speed {
+  flex: none;
+  width: 66px;
+  height: 32px;
+}
+
+/* Inside a floor the dock lives in the gap between the two side panels */
+body[data-view="interior"] .bottom-dock {
+  left: 322px;
+  right: 300px;
+  transform: none;
+  align-items: center;
+}
+
+body.has-run .shortcut-hint {
+  display: none;
+}
+
+@media (max-width: 1120px) {
+  .sim-panel {
+    top: 140px;
+    width: 256px;
+    max-height: calc(100vh - 158px);
+  }
+
+  .sim-status {
+    flex-basis: 100%;
+  }
+
+  body[data-view="interior"] .bottom-dock {
+    left: 290px;
+    right: 274px;
+  }
+
+  body[data-view="interior"] .ctrl-bar {
+    flex-wrap: wrap;
+    justify-content: center;
+    border-radius: 20px;
+  }
+
+  body[data-view="interior"] .ctrl-sep,
+  body[data-view="interior"] .shortcut-hint {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    transition: none !important;
   }
 }
