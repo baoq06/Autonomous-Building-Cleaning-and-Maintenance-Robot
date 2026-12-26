@@ -14,10 +14,15 @@ if not errorlevel 1 (
   exit /b 0
 )
 
+rem Lenh python co the la loi tat Microsoft Store, khi do dung py
+set "SYSPY=python"
+python -c "" >nul 2>nul
+if errorlevel 1 set "SYSPY=py"
+
 rem Lan dau chay tren may moi: tao moi truong va cai thu vien
 if not exist "%PY%" (
   echo Dang tao moi truong Python...
-  python -m venv .venv
+  %SYSPY% -m venv .venv
   if errorlevel 1 goto loi
 )
 "%PY%" -c "import fastapi, uvicorn" >nul 2>nul
