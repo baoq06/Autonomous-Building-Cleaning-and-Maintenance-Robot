@@ -17,6 +17,15 @@ Object.assign(MAT, {
   m3Espresso: std('#4a4546', 0.55),
   m3Shell: std('#f6f7f7', 0.35), m3Seam: std('#8e9496', 0.6), m3Gloss: std('#0c0d0e', 0.15), m3Rubber: std('#17181a', 0.85),
   m3Under: std('#8b8d8f', 0.8),
+  m3MaintBody: std('#e5e8ec', 0.38, 0.08),
+  m3MaintTrim: std('#252930', 0.62, 0.15),
+  m3Navy: std('#1a3668', 0.45, 0.05),
+  m3Lens: std('#102845', 0.12, 0.65),
+  m3Headlight: std('#f4f9ff', 0.2, 0, { emissive: '#d8ecff', emissiveIntensity: 0.9 }),
+  m3Taillight: std('#b52018', 0.35, 0, { emissive: '#8f1812', emissiveIntensity: 0.5 }),
+  m3MopBlue: std('#2968c8', 0.65, 0.05),
+  m3LedCyan: std('#3eb8ff', 0.2, 0, { emissive: '#1e96ff', emissiveIntensity: 1.5 }),
+  m3Display: std('#161b22', 0.22, 0.15),
 });
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);

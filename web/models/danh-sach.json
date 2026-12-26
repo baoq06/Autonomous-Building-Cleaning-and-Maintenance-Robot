@@ -9,5 +9,6 @@
   { "file": "high_table.glb", "name": "Bàn cao mặt gỗ" },
   { "file": "robot_vacuum.glb", "name": "Robot hút bụi" },
   { "file": "robot_mop.glb", "name": "Robot lau sàn" },
-  { "file": "robot_inspect.glb", "name": "Robot kiểm tra" }
+  { "file": "robot_inspect.glb", "name": "Robot kiểm tra" },
+  { "file": "robot_maintenance.glb", "name": "Robot bảo trì đa năng" }
 ]
