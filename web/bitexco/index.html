@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bitexco Financial Tower • 3D Smart Building (T9)</title>
+  <link rel="stylesheet" href="./styles.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./node_modules/three/build/three.module.js",
+        "three/addons/": "./node_modules/three/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <canvas id="viewport"></canvas>
+
+  <!-- Floating 3D projected labels (interior room names) -->
+  <div id="room-labels" class="room-labels-layer"></div>
+
+  <!-- Floating hover tooltip (exterior Bitexco floors) -->
+  <div id="hover-tooltip" class="hover-tooltip hidden">
+    <div class="tooltip-floor" id="tooltip-floor">T52</div>
+    <div class="tooltip-text">
+      <div class="tooltip-title" id="tooltip-title">Sân đỗ trực thăng</div>
+      <div class="tooltip-sub" id="tooltip-sub">Nhấn để xem bên trong</div>
+    </div>
+  </div>
+
+  <!-- Top-Left Brand Header -->
+  <header class="glass-card header-card">
+    <div class="brand-row">
+      <span class="brand-badge">T9</span>
+      <div>
+        <h1 class="brand-title">BITEXCO FINANCIAL TOWER</h1>
+        <div class="brand-sub">
+          <span class="status-dot" id="view-dot"></span>
+          <span id="view-subtitle">Toàn cảnh Quận 1 • Công viên &amp; Đại lộ</span>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Top-Center Lighting Mood Switcher -->
+  <div class="glass-pill mood-bar" role="group" aria-label="Chế độ ánh sáng">
+    <button class="mood-btn active" data-mood="day" title="Ban ngày">
+      <span class="mood-ico">☀</span> Ban ngày
+    </button>
+    <button class="mood-btn" data-mood="sunset" title="Hoàng hôn">
+      <span class="mood-ico">◐</span> Hoàng hôn
+    </button>
+    <button class="mood-btn" data-mood="night" title="Ban đêm">
+      <span class="mood-ico">☾</span> Ban đêm
+    </button>
+  </div>
+
+  <!-- Right Floating Elevator Floor Selector + Info Card -->
+  <aside class="right-rail">
+    <section class="glass-card elevator-card">
+      <div class="section-label">
+        <span>CHỌN KHU VỰC / TẦNG</span>
+        <span class="section-chip">68 tầng</span>
+      </div>
+
+      <button class="ext-btn active" id="btn-exterior">
+        <span class="ext-ico">◎</span>
+        <span>Toàn cảnh TP (Phím 0)</span>
+      </button>
+
+      <div class="floor-list" id="floor-list">
+        <!-- Populated dynamically from config.js -->
+      </div>
+    </section>
+
+    <section class="glass-card info-card">
+      <div class="section-label">
+        <span id="info-title">THÔNG TIN KHU VỰC</span>
+      </div>
+      <div id="info-content" class="info-content"></div>
+    </section>
+  </aside>
+
+  <!-- Bottom Floating Camera & Scene Controls -->
+  <footer class="bottom-dock">
+    <div class="glass-pill ctrl-bar">
+      <button class="ctrl-btn active" data-preset="3D">3D</button>
+      <button class="ctrl-btn" data-preset="low">Góc thấp</button>
+      <button class="ctrl-btn" data-preset="top">Từ trên</button>
+      <span class="ctrl-sep"></span>
+      <button class="ctrl-btn" id="btn-orbit">Tự xoay</button>
+      <button class="ctrl-btn" id="btn-reset">Đặt lại</button>
+      <button class="ctrl-btn" id="btn-pause">Tạm dừng</button>
+      <span class="ctrl-sep"></span>
+      <button class="ctrl-btn active" id="btn-labels" disabled>Nhãn phòng</button>
+      <button class="ctrl-btn" id="btn-grid" disabled>Lưới AI</button>
+    </div>
+    <div class="shortcut-hint">
+      Kéo chuột: xoay 360° &nbsp;•&nbsp; Cuộn: zoom &nbsp;•&nbsp; Chuột phải: dịch chuyển &nbsp;•&nbsp; Phím 0–6: đổi tầng &nbsp;•&nbsp; Space: tạm dừng
+    </div>
+  </footer>
+
+  <!-- Minimal Loading Overlay -->
+  <div id="loading" class="loading-overlay">
+    <div class="loading-box glass-card">
+      <div class="spinner"></div>
+      <div class="loading-title">Đang dựng mô hình Bitexco 3D...</div>
+      <div class="loading-sub">Khởi tạo vật liệu kính PBR, công viên và thành phố</div>
+    </div>
+  </div>
+
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,582 @@
+// Main Three.js ArchViz Application:
+// Physical Preetham Sky, Sky-baked PMREM Reflections, FogExp2, EffectComposer + UnrealBloomPass + OutputPass.
+
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { Sky } from "three/addons/objects/Sky.js";
+import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
+import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
+import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+
+import { FLOORS, FLOOR_MAP, MOODS } from "./config.js";
+import { createBitexcoTower } from "./bitexco.js";
+import { createCityEnvironment } from "./city.js";
+import { createInteriorManager } from "./interiors.js";
+
+// ---- Renderer ----
+const canvas = document.getElementById("viewport");
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = MOODS.day.exposure;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+const scene = new THREE.Scene();
+scene.fog = new THREE.FogExp2(MOODS.day.fogColor, MOODS.day.fogDensity);
+
+// ---- Physical Atmospheric Sky (Preetham Scattering) + Night Twilight Sky ----
+const sky = new Sky();
+sky.scale.setScalar(460);
+scene.add(sky);
+
+const nightSkyMat = new THREE.ShaderMaterial({
+  side: THREE.BackSide,
+  depthWrite: false,
+  uniforms: {
+    topColor: { value: new THREE.Color(MOODS.night.skyTop) },
+    bottomColor: { value: new THREE.Color(MOODS.night.skyHorizon) },
+  },
+  vertexShader: `
+    varying vec3 vWorldPos;
+    void main() {
+      vec4 wp = modelMatrix * vec4(position, 1.0);
+      vWorldPos = wp.xyz;
+      gl_Position = projectionMatrix * viewMatrix * wp;
+    }
+  `,
+  fragmentShader: `
+    uniform vec3 topColor;
+    uniform vec3 bottomColor;
+    varying vec3 vWorldPos;
+    void main() {
+      float h = clamp(normalize(vWorldPos).y * 1.4, 0.0, 1.0);
+      gl_FragColor = vec4(mix(bottomColor, topColor, pow(h, 0.62)), 1.0);
+    }
+  `,
+});
+const nightSkyMesh = new THREE.Mesh(new THREE.SphereGeometry(420, 32, 20), nightSkyMat);
+nightSkyMesh.visible = false;
+scene.add(nightSkyMesh);
+
+// Subtle night starfield
+const starCount = 480;
+const starPos = new Float32Array(starCount * 3);
+for (let i = 0; i < starCount; i++) {
+  const th = Math.random() * Math.PI * 2;
+  const ph = Math.acos(0.18 + Math.random() * 0.82);
+  const r = 360;
+  starPos[i * 3] = Math.sin(ph) * Math.cos(th) * r;
+  starPos[i * 3 + 1] = Math.cos(ph) * r;
+  starPos[i * 3 + 2] = Math.sin(ph) * Math.sin(th) * r;
+}
+const starGeom = new THREE.BufferGeometry();
+starGeom.setAttribute("position", new THREE.BufferAttribute(starPos, 3));
+const stars = new THREE.Points(starGeom, new THREE.PointsMaterial({ color: 0xdbeafe, size: 1.2, sizeAttenuation: false, transparent: true, opacity: 0.72 }));
+stars.visible = false;
+scene.add(stars);
+
+// PMREM Environment Baker (reflects the REAL Sky & horizon on Bitexco's curved glass!)
+const pmrem = new THREE.PMREMGenerator(renderer);
+let currentEnvRT = null;
+const envScene = new THREE.Scene();
+const envSky = new Sky();
+envSky.scale.setScalar(100);
+envScene.add(envSky);
+
+function bakeEnvironment(mood) {
+  const sunVec = new THREE.Vector3();
+  const phi = THREE.MathUtils.degToRad(90 - mood.elevation);
+  const theta = THREE.MathUtils.degToRad(mood.azimuth);
+  sunVec.setFromSphericalCoords(1, phi, theta);
+
+  if (mood.skyMode === "physical") {
+    sky.visible = true;
+    nightSkyMesh.visible = false;
+    stars.visible = false;
+    const u = sky.material.uniforms;
+    u.turbidity.value = mood.turbidity;
+    u.rayleigh.value = mood.rayleigh;
+    u.mieCoefficient.value = mood.mieCoefficient;
+    u.mieDirectionalG.value = mood.mieDirectionalG;
+    u.sunPosition.value.copy(sunVec);
+
+    const eu = envSky.material.uniforms;
+    eu.turbidity.value = mood.turbidity;
+    eu.rayleigh.value = mood.rayleigh;
+    eu.mieCoefficient.value = mood.mieCoefficient;
+    eu.mieDirectionalG.value = mood.mieDirectionalG;
+    eu.sunPosition.value.copy(sunVec);
+    if (currentEnvRT) currentEnvRT.dispose();
+    currentEnvRT = pmrem.fromScene(envScene, 0.02);
+    scene.environment = currentEnvRT.texture;
+  } else {
+    sky.visible = false;
+    nightSkyMesh.visible = true;
+    stars.visible = true;
+    const eu = envSky.material.uniforms;
+    eu.turbidity.value = 10;
+    eu.rayleigh.value = 0.25;
+    eu.mieCoefficient.value = 0.002;
+    eu.sunPosition.value.set(0, -0.08, -1).normalize();
+    if (currentEnvRT) currentEnvRT.dispose();
+    currentEnvRT = pmrem.fromScene(envScene, 0.04);
+    scene.environment = currentEnvRT.texture;
+  }
+  return sunVec;
+}
+
+// Camera & OrbitControls
+const camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.5, 650);
+const controls = new OrbitControls(camera, canvas);
+controls.enableDamping = true;
+controls.dampingFactor = 0.07;
+controls.maxPolarAngle = Math.PI * 0.488;
+controls.minDistance = 12;
+controls.maxDistance = 195;
+
+// Post-Processing Pipeline (Subtle ArchViz HDR Bloom + ACES Output)
+const composer = new EffectComposer(renderer);
+const renderPass = new RenderPass(scene, camera);
+const bloomPass = new UnrealBloomPass(
+  new THREE.Vector2(window.innerWidth, window.innerHeight),
+  MOODS.day.bloomStrength,
+  MOODS.day.bloomRadius,
+  MOODS.day.bloomThreshold
+);
+const outputPass = new OutputPass();
+composer.addPass(renderPass);
+composer.addPass(bloomPass);
+composer.addPass(outputPass);
+
+const EXT_PRESETS = {
+  "3D":  { pos: [74, 48, 108], target: [8, 30, 0] },
+  "low": { pos: [60, 14, 88],  target: [6, 30, 0] },
+  "top": { pos: [16, 146, 62], target: [6, 8, 0] },
+};
+const INT_PRESETS = {
+  "3D":  { pos: [8, 22, 35], target: [3.2, 0.8, 0] },
+  "low": { pos: [14, 10, 29], target: [3.2, 1.2, 0] },
+  "top": { pos: [3.2, 39, 7], target: [3.2, 0, 0] },
+};
+const INT52_PRESETS = {
+  "3D":  { pos: [11, 24, 52], target: [13.5, 1.0, 0] },
+  "low": { pos: [18, 12, 42], target: [13.5, 1.2, 0] },
+  "top": { pos: [13.5, 50, 9], target: [13.5, 0, 0] },
+};
+
+// Lights
+const hemiLight = new THREE.HemisphereLight(MOODS.day.hemiSky, MOODS.day.hemiGround, MOODS.day.hemiIntensity);
+scene.add(hemiLight);
+const ambientLight = new THREE.AmbientLight(0xffffff, MOODS.day.ambientIntensity);
+scene.add(ambientLight);
+const sunLight = new THREE.DirectionalLight(MOODS.day.sunColor, MOODS.day.sunIntensity);
+sunLight.castShadow = true;
+sunLight.shadow.mapSize.set(2048, 2048);
+sunLight.shadow.camera.near = 10;
+sunLight.shadow.camera.far = 280;
+const sd = 86;
+sunLight.shadow.camera.left = -sd;
+sunLight.shadow.camera.right = sd;
+sunLight.shadow.camera.top = sd;
+sunLight.shadow.camera.bottom = -sd;
+sunLight.shadow.bias = -0.0005;
+sunLight.shadow.normalBias = 0.04;
+scene.add(sunLight);
+
+// ---- Scene Groups ----
+const exteriorGroup = new THREE.Group();
+const bitexco = createBitexcoTower();
+const city = createCityEnvironment();
+exteriorGroup.add(bitexco.group, city.group);
+scene.add(exteriorGroup);
+
+const interiors = createInteriorManager();
+for (const fObj of Object.values(interiors.floors)) scene.add(fObj.group);
+
+// ---- State ----
+const state = {
+  viewMode: "exterior",
+  currentFloor: 1,
+  hoveredFloor: null,
+  mood: "day",
+  paused: false,
+  showLabels: true,
+  showGrid: false,
+  autoOrbit: false,
+  camLerp: null,
+};
+
+function getPresets(viewMode, floorId) {
+  if (viewMode === "exterior") return EXT_PRESETS;
+  return floorId === 52 ? INT52_PRESETS : INT_PRESETS;
+}
+
+function moveCameraTo(presetName = "3D", instant = false) {
+  const p = getPresets(state.viewMode, state.currentFloor)[presetName];
+  if (!p) return;
+  if (instant) {
+    camera.position.set(...p.pos);
+    controls.target.set(...p.target);
+    controls.update();
+    state.camLerp = null;
+  } else {
+    state.camLerp = {
+      pos: new THREE.Vector3(...p.pos),
+      target: new THREE.Vector3(...p.target),
+    };
+  }
+}
+
+function applyMood(moodKey) {
+  state.mood = moodKey;
+  const m = MOODS[moodKey];
+  const sunVec = bakeEnvironment(m);
+
+  sunLight.position.copy(sunVec).multiplyScalar(140);
+  if (sunLight.position.y < 18) sunLight.position.y = Math.max(24, sunLight.position.y);
+  sunLight.color.setHex(m.sunColor);
+  sunLight.intensity = state.viewMode === "interior" ? m.interiorSunIntensity : m.sunIntensity;
+
+  hemiLight.color.setHex(m.hemiSky);
+  hemiLight.groundColor.setHex(m.hemiGround);
+  hemiLight.intensity = state.viewMode === "interior" ? m.interiorFillIntensity : m.hemiIntensity;
+  ambientLight.intensity = m.ambientIntensity;
+
+  scene.fog.color.setHex(m.fogColor);
+  bloomPass.radius = m.bloomRadius;
+  if (state.viewMode === "interior") {
+    sky.visible = false;
+    nightSkyMesh.visible = false;
+    stars.visible = false;
+    scene.background = new THREE.Color(m.interiorBg);
+    scene.fog.density = 0.0;
+    renderer.toneMappingExposure = m.interiorExposure;
+    bloomPass.strength = 0.14;
+    bloomPass.threshold = 1.15;
+  } else {
+    scene.background = null;
+    scene.fog.density = m.fogDensity;
+    renderer.toneMappingExposure = m.exposure;
+    bloomPass.strength = m.bloomStrength;
+    bloomPass.threshold = m.bloomThreshold;
+  }
+
+  bitexco.setMood(m);
+  city.setMood(m);
+
+  document.querySelectorAll(".mood-btn").forEach((b) => b.classList.toggle("active", b.dataset.mood === moodKey));
+}
+
+// ---- HUD Elements & Dynamic Floor List ----
+const floorListEl = document.getElementById("floor-list");
+const btnExterior = document.getElementById("btn-exterior");
+const btnLabels = document.getElementById("btn-labels");
+const btnGrid = document.getElementById("btn-grid");
+const btnOrbit = document.getElementById("btn-orbit");
+const btnPause = document.getElementById("btn-pause");
+const viewSubtitle = document.getElementById("view-subtitle");
+const viewDot = document.getElementById("view-dot");
+const infoTitle = document.getElementById("info-title");
+const infoContent = document.getElementById("info-content");
+const tooltip = document.getElementById("hover-tooltip");
+const roomLabelsLayer = document.getElementById("room-labels");
+
+for (const fl of FLOORS) {
+  const btn = document.createElement("button");
+  btn.className = "floor-btn";
+  btn.dataset.floor = String(fl.id);
+  btn.style.setProperty("--floor-accent", fl.accent);
+  btn.innerHTML = `
+    <span class="floor-num">${fl.code}</span>
+    <span class="floor-meta">
+      <div class="floor-name">${fl.name}</div>
+      <div class="floor-desc">${fl.shortDesc}</div>
+    </span>
+  `;
+  btn.addEventListener("mouseenter", () => {
+    if (state.viewMode === "exterior") {
+      state.hoveredFloor = fl.id;
+      bitexco.setHighlightFloor(fl);
+    }
+  });
+  btn.addEventListener("mouseleave", () => {
+    if (state.viewMode === "exterior" && state.hoveredFloor === fl.id) {
+      state.hoveredFloor = null;
+      bitexco.setHighlightFloor(null);
+    }
+  });
+  btn.addEventListener("click", () => enterFloor(fl.id));
+  floorListEl.appendChild(btn);
+}
+
+function updateHUD() {
+  const isExt = state.viewMode === "exterior";
+  btnExterior.classList.toggle("active", isExt);
+  document.querySelectorAll(".floor-btn").forEach((b) => {
+    b.classList.toggle("active", !isExt && Number(b.dataset.floor) === state.currentFloor);
+  });
+  btnLabels.disabled = isExt;
+  btnGrid.disabled = isExt;
+  btnLabels.classList.toggle("active", !isExt && state.showLabels);
+  btnGrid.classList.toggle("active", !isExt && state.showGrid);
+  btnOrbit.classList.toggle("active", state.autoOrbit);
+  btnPause.classList.toggle("active", state.paused);
+  btnPause.textContent = state.paused ? "Tiếp tục" : "Tạm dừng";
+
+  // Keep sky visible behind interiors (no pitch-black empty void!)
+  applyMood(state.mood);
+
+  if (isExt) {
+    viewSubtitle.textContent = "Toàn cảnh Quận 1 • Công viên & Đại lộ";
+    viewDot.style.background = "#38bdf8";
+    viewDot.style.boxShadow = "0 0 8px #38bdf8";
+    tooltip.classList.add("hidden");
+    roomLabelsLayer.innerHTML = "";
+    infoTitle.textContent = "THÔNG TIN THÀNH PHỐ";
+    refreshExteriorInfo();
+  } else {
+    const fMeta = FLOOR_MAP[state.currentFloor];
+    const fObj = interiors.get(state.currentFloor);
+    viewSubtitle.textContent = `${fMeta.code} — ${fMeta.name}`;
+    viewDot.style.background = fMeta.accent;
+    viewDot.style.boxShadow = `0 0 8px ${fMeta.accent}`;
+    tooltip.classList.add("hidden");
+    infoTitle.textContent = `CHI TIẾT ${fMeta.code}`;
+    const s = fObj.stats;
+    infoContent.innerHTML = `
+      <div class="info-rooms">
+        ${s.rooms.map((r) => `<div class="room-item ${r.restricted ? "restricted" : ""}">${r.name}</div>`).join("")}
+      </div>
+      <div class="info-divider"></div>
+      <div class="info-row"><span class="info-lbl">Robot hoạt động</span><span class="info-val">${s.robotCount} robot</span></div>
+      <div class="info-row"><span class="info-lbl">Nhân sự / khách</span><span class="info-val">${s.peopleCount} người</span></div>
+      <div class="info-row"><span class="info-lbl">Ô trống lưới AI</span><span class="info-val">${s.walkableCells}/${s.totalCells} ô</span></div>
+      <div class="info-tip">Bật <b>Lưới AI (G)</b> để xem bản đồ ô trống sẵn sàng tích hợp thuật toán.</div>
+    `;
+    rebuildRoomLabelDOM(fObj);
+  }
+}
+
+function refreshExteriorInfo() {
+  if (state.viewMode !== "exterior") return;
+  const st = city.getTrafficState();
+  const tlText = st.south === "green" ? "Đèn Xanh" : st.south === "yellow" ? "Đèn Vàng" : "Đèn Đỏ";
+  infoContent.innerHTML = `
+    <div class="info-row"><span class="info-lbl">Quy mô tháp</span><span class="info-val">68 tầng • Búp sen</span></div>
+    <div class="info-row"><span class="info-lbl">Sân đỗ trực thăng</span><span class="info-val">Tầng 52 (Helipad)</span></div>
+    <div class="info-row"><span class="info-lbl">Phương tiện</span><span class="info-val">${city.vehicleCount} xe lưu thông</span></div>
+    <div class="info-row"><span class="info-lbl">Người đi bộ</span><span class="info-val">${city.pedestrianCount} người</span></div>
+    <div class="info-row"><span class="info-lbl">Giao lộ chính</span><span class="info-val ${st.south}">${tlText}</span></div>
+    <div class="info-divider"></div>
+    <div class="info-tip">Rê chuột và nhấn trực tiếp lên tầng của tháp Bitexco hoặc nút bên trên để vào xem nội thất.</div>
+  `;
+}
+
+let roomLabelEls = [];
+function rebuildRoomLabelDOM(fObj) {
+  roomLabelsLayer.innerHTML = "";
+  roomLabelEls = fObj.labels.map((lbl) => {
+    const el = document.createElement("div");
+    el.className = `room-label${lbl.restricted ? " restricted" : ""}`;
+    el.textContent = lbl.text;
+    roomLabelsLayer.appendChild(el);
+    return { el, pos: new THREE.Vector3(...lbl.pos) };
+  });
+}
+
+function enterExterior(instant = false) {
+  state.viewMode = "exterior";
+  state.hoveredFloor = null;
+  bitexco.setHighlightFloor(null);
+  exteriorGroup.visible = true;
+  interiors.hideAll();
+  controls.minDistance = 14;
+  controls.maxDistance = 195;
+  moveCameraTo("3D", instant);
+  document.querySelectorAll(".ctrl-btn[data-preset]").forEach((x) => x.classList.toggle("active", x.dataset.preset === "3D"));
+  updateHUD();
+}
+
+function enterFloor(floorId) {
+  if (!FLOOR_MAP[floorId]) return;
+  state.viewMode = "interior";
+  state.currentFloor = floorId;
+  state.hoveredFloor = null;
+  bitexco.setHighlightFloor(null);
+  exteriorGroup.visible = false;
+  interiors.setActive(floorId);
+  interiors.get(floorId).setGridVisible(state.showGrid);
+  controls.minDistance = 10;
+  controls.maxDistance = 76;
+  moveCameraTo("3D", false);
+  document.querySelectorAll(".ctrl-btn[data-preset]").forEach((x) => x.classList.toggle("active", x.dataset.preset === "3D"));
+  updateHUD();
+}
+
+// ---- Events ----
+btnExterior.addEventListener("click", () => enterExterior());
+document.querySelectorAll(".mood-btn").forEach((b) => b.addEventListener("click", () => applyMood(b.dataset.mood)));
+document.querySelectorAll(".ctrl-btn[data-preset]").forEach((b) => {
+  b.addEventListener("click", () => {
+    state.autoOrbit = false;
+    moveCameraTo(b.dataset.preset, false);
+    document.querySelectorAll(".ctrl-btn[data-preset]").forEach((x) => x.classList.toggle("active", x === b));
+    btnOrbit.classList.remove("active");
+  });
+});
+btnOrbit.addEventListener("click", () => {
+  state.autoOrbit = !state.autoOrbit;
+  btnOrbit.classList.toggle("active", state.autoOrbit);
+});
+document.getElementById("btn-reset").addEventListener("click", () => {
+  state.autoOrbit = false;
+  moveCameraTo("3D", false);
+  document.querySelectorAll(".ctrl-btn[data-preset]").forEach((x) => x.classList.toggle("active", x.dataset.preset === "3D"));
+  updateHUD();
+});
+btnPause.addEventListener("click", () => { state.paused = !state.paused; updateHUD(); });
+btnLabels.addEventListener("click", () => {
+  if (state.viewMode !== "interior") return;
+  state.showLabels = !state.showLabels;
+  roomLabelsLayer.style.display = state.showLabels ? "block" : "none";
+  updateHUD();
+});
+btnGrid.addEventListener("click", () => {
+  if (state.viewMode !== "interior") return;
+  state.showGrid = !state.showGrid;
+  interiors.get(state.currentFloor).setGridVisible(state.showGrid);
+  updateHUD();
+});
+
+window.addEventListener("keydown", (e) => {
+  if (e.key === "0" || e.key === "Escape") enterExterior();
+  else if (e.key >= "1" && e.key <= "6") {
+    const fl = FLOORS.find((f) => f.key === e.key);
+    if (fl) enterFloor(fl.id);
+  } else if (e.key.toLowerCase() === "r") {
+    moveCameraTo("3D", false);
+    document.querySelectorAll(".ctrl-btn[data-preset]").forEach((x) => x.classList.toggle("active", x.dataset.preset === "3D"));
+  } else if (e.key.toLowerCase() === "l" && state.viewMode === "interior") btnLabels.click();
+  else if (e.key.toLowerCase() === "g" && state.viewMode === "interior") btnGrid.click();
+  else if (e.code === "Space") { e.preventDefault(); btnPause.click(); }
+});
+
+const raycaster = new THREE.Raycaster();
+const pointer = new THREE.Vector2();
+let downPos = { x: 0, y: 0 };
+
+canvas.addEventListener("pointermove", (e) => {
+  if (state.viewMode !== "exterior") return;
+  pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
+  pointer.y = -(e.clientY / window.innerHeight) * 2 + 1;
+  raycaster.setFromCamera(pointer, camera);
+  const hits = raycaster.intersectObjects(bitexco.hitMeshes, false);
+  if (hits.length > 0) {
+    const fl = FLOOR_MAP[hits[0].object.userData.floorId];
+    if (fl) {
+      state.hoveredFloor = fl.id;
+      bitexco.setHighlightFloor(fl);
+      canvas.style.cursor = "pointer";
+      tooltip.style.setProperty("--tip-accent", fl.accent);
+      document.getElementById("tooltip-floor").textContent = fl.code;
+      document.getElementById("tooltip-title").textContent = fl.name;
+      document.getElementById("tooltip-sub").textContent = "Nhấn để xem nội thất bên trong";
+      tooltip.style.left = `${e.clientX}px`;
+      tooltip.style.top = `${e.clientY}px`;
+      tooltip.classList.remove("hidden");
+      document.querySelectorAll(".floor-btn").forEach((b) => b.classList.toggle("hovered", Number(b.dataset.floor) === fl.id));
+      return;
+    }
+  }
+  state.hoveredFloor = null;
+  bitexco.setHighlightFloor(null);
+  canvas.style.cursor = "grab";
+  tooltip.classList.add("hidden");
+  document.querySelectorAll(".floor-btn").forEach((b) => b.classList.remove("hovered"));
+});
+
+canvas.addEventListener("pointerdown", (e) => {
+  state.camLerp = null;
+  downPos = { x: e.clientX, y: e.clientY };
+});
+
+canvas.addEventListener("pointerup", (e) => {
+  if (state.viewMode !== "exterior" || e.button !== 0) return;
+  if (Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y) > 6) return;
+  pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
+  pointer.y = -(e.clientY / window.innerHeight) * 2 + 1;
+  raycaster.setFromCamera(pointer, camera);
+  const hits = raycaster.intersectObjects(bitexco.hitMeshes, false);
+  if (hits.length > 0) enterFloor(hits[0].object.userData.floorId);
+});
+
+window.addEventListener("resize", () => {
+  const w = window.innerWidth, h = window.innerHeight;
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  renderer.setSize(w, h);
+  composer.setSize(w, h);
+  bloomPass.setSize(w, h);
+});
+
+// ---- Launch ----
+moveCameraTo("3D", true);
+updateHUD();
+setTimeout(() => document.getElementById("loading").classList.add("done"), 350);
+
+// ---- Render Loop ----
+let lastTime = performance.now();
+let simTime = 0;
+let infoTick = 0;
+const tmpProj = new THREE.Vector3();
+
+function animate(now) {
+  requestAnimationFrame(animate);
+  const dt = Math.min(0.05, (now - lastTime) / 1000);
+  lastTime = now;
+
+  if (!state.paused) {
+    simTime += dt;
+    if (state.viewMode === "exterior") {
+      bitexco.update(simTime, MOODS[state.mood]);
+      city.update(dt, simTime);
+      infoTick += dt;
+      if (infoTick > 0.5) { infoTick = 0; refreshExteriorInfo(); }
+    } else {
+      interiors.get(state.currentFloor).update(dt, simTime);
+    }
+  }
+
+  if (state.camLerp) {
+    const k = 1 - Math.exp(-dt * 6.5);
+    camera.position.lerp(state.camLerp.pos, k);
+    controls.target.lerp(state.camLerp.target, k);
+    if (camera.position.distanceTo(state.camLerp.pos) < 0.08) state.camLerp = null;
+  }
+
+  controls.autoRotate = state.autoOrbit;
+  controls.autoRotateSpeed = 0.85;
+  controls.update();
+
+  if (state.viewMode === "interior" && state.showLabels) {
+    for (const item of roomLabelEls) {
+      tmpProj.copy(item.pos).project(camera);
+      if (tmpProj.z > 1) {
+        item.el.style.display = "none";
+      } else {
+        item.el.style.display = "block";
+        item.el.style.left = `${(tmpProj.x * 0.5 + 0.5) * window.innerWidth}px`;
+        item.el.style.top = `${(-tmpProj.y * 0.5 + 0.5) * window.innerHeight}px`;
+      }
+    }
+  }
+
+  composer.render();
+}
+
+window.__bitexcoApp = { enterExterior, enterFloor, applyMood, state, moveCameraTo };
+requestAnimationFrame(animate);

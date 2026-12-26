@@ -1,0 +1,9 @@
+{
+  "name": "bitexco-3d-t9",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Realistic 3D Bitexco Financial Tower & Saigon City Diorama for Topic T9",
+  "dependencies": {
+    "three": "^0.174.0"
+  }
+}
