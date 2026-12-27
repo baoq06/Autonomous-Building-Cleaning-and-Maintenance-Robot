@@ -105,5 +105,16 @@
   { "id": "M104", "draw": "mkRobot:maint_bot", "name": "Robot MaintBot", "source": "Tự dựng (bản dựng lại)" },
   { "id": "M105", "draw": "mkPersonIndoor", "name": "Người trong tòa nhà", "source": "Tự dựng (bản dựng lại)" },
   { "id": "M106", "draw": "mkWetSign", "name": "Biển báo sàn ướt", "source": "Tự dựng (bản dựng lại)" },
-  { "id": "M107", "draw": "mkFlag", "name": "Cột cờ Việt Nam", "source": "Tự dựng (bản dựng lại)" }
+  { "id": "M107", "draw": "mkFlag", "name": "Cột cờ Việt Nam", "source": "Tự dựng (bản dựng lại)" },
+  { "id": "M108", "draw": "mkPaperTrash", "name": "Rác: giấy vụn", "source": "Tự dựng" },
+  { "id": "M109", "draw": "mkPackagingTrash", "name": "Rác: lon, ly và chai nhựa", "source": "Tự dựng" },
+  { "id": "M110", "draw": "mkDustTrash", "name": "Rác: bụi và lá khô", "source": "Tự dựng" },
+  { "id": "M111", "draw": "mkMudStain", "name": "Vết bẩn: bùn đất", "source": "Tự dựng" },
+  { "id": "M112", "draw": "mkFoodStain", "name": "Vết bẩn: thức ăn đổ", "source": "Tự dựng" },
+  { "id": "M113", "draw": "mkPuddleStain", "name": "Vết bẩn: vũng nước", "source": "Tự dựng" },
+  { "id": "M114", "draw": "mkGlassStain", "name": "Vết bẩn: mảnh chai vỡ", "source": "Tự dựng" },
+  { "id": "M115", "draw": "mkFireFault", "name": "Sự cố: đám cháy nhỏ", "source": "Tự dựng" },
+  { "id": "M116", "draw": "mkShortFault", "name": "Sự cố: chập điện", "source": "Tự dựng" },
+  { "id": "M117", "draw": "mkLeakFault", "name": "Sự cố: rò ống nước", "source": "Tự dựng" },
+  { "id": "M118", "draw": "mkLampFault", "name": "Sự cố: đèn trần rơi", "source": "Tự dựng" }
 ]

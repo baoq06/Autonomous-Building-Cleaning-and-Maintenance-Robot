@@ -8,7 +8,7 @@
 import * as THREE from "three";
 import { Batch, MAT } from "../../js/batch.js";
 import { rod } from "../../models/js/office3d.js";
-import { FLAG_AT, flag_pole, HIP, person_arm, person_body, person_leg, ROBOTS, SHOULDER } from "../../models/js/crew3d.js";
+import { FLAG_AT, flag_pole, HIP, person_arm, person_body, person_leg, ROBOT_PARTS, ROBOTS, SHOULDER } from "../../models/js/crew3d.js";
 import { TOWN } from "../../models/js/town3d.js";
 import { WORK } from "../../models/js/work3d.js";
 import { ROBOT_SPECS } from "./config.js";
@@ -27,7 +27,7 @@ export function makeMat(color, roughness = 0.55, metalness = 0.08, extra = null)
 
 // Draws a model once for each set of arguments; what is returned is a copy that shares its geometry
 const drawings = new Map();
-function model(draw, ...args) {
+export function model(draw, ...args) {
   if (!drawings.has(draw)) drawings.set(draw, new Map());
   const known = drawings.get(draw), look = JSON.stringify(args);
   if (!known.has(look)) {
@@ -112,10 +112,16 @@ export const mkWetSign = () => model(TOWN.wet_sign);
 
 // ---- Robots and people ----
 
-// lidarRing lies around the robot on the floor, interiors.js makes it pulse
+// lidarRing lies around the robot on the floor, interiors.js makes it pulse.
+// parts: the brushes, pads or arm joints that handling.js moves, by their names in ROBOT_PARTS
 export function mkRobot(type) {
   const { body, trim, ring } = ROBOT_SPECS[type];
-  const group = movingModel(ROBOTS[type], body, trim);
+  const group = movingModel(ROBOTS[type], body, trim), parts = {};
+  for (const [name, draw, args, at, parent] of ROBOT_PARTS[type](trim)) {
+    parts[name] = movingModel(draw, ...args);
+    parts[name].position.set(...at);
+    (parts[parent] ?? group).add(parts[name]);
+  }
   const lidarRing = new THREE.Mesh(
     new THREE.RingGeometry(0.68, 0.78, 48),
     new THREE.MeshBasicMaterial({ color: ring, transparent: true, opacity: 0.68, side: THREE.DoubleSide }),
@@ -123,7 +129,7 @@ export function mkRobot(type) {
   lidarRing.rotation.x = -Math.PI / 2;
   lidarRing.position.y = 0.045;
   group.add(lidarRing);
-  return { group, lidarRing };
+  return { group, lidarRing, parts };
 }
 
 // look: which of the PERSON_LOOKS of crew3d.js. The limbs hang from hip and shoulder and swing about their own x axis.

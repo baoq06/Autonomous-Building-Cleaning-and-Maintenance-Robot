@@ -1,18 +1,18 @@
 // Builds the inside of a floor: the shell every floor shares (slab, outer wall, light), the furniture of
-// its layout (layouts.js), and what differs from floor to floor (number, dirt, wet floor, people).
+// its layout (layouts.js), and what differs from floor to floor (number, tasks, people).
 
 import * as THREE from "three";
 import { floorCode, FLOOR_MAP, FLOORS, ROBOT_SPECS } from "./config.js";
 import { HIP, PERSON_LOOKS } from "../../models/js/crew3d.js";
 import { createFurnisher } from "./furnish.js";
-import { makeMat, mkFlag, mkPersonIndoor, mkRobot, mkWetSign } from "./furniture.js";
-import { cellToPos, FloorGrid, keyOf, nearestCell, RX, RZ, sameCell } from "./grid.js";
+import { makeMat, mkFlag, mkPersonIndoor, mkRobot } from "./furniture.js";
+import { cellToPos, FloorGrid, keyOf, nearestCell, posToCell, RX, RZ, sameCell } from "./grid.js";
 import { PLANS } from "./layouts.js";
+import { mkTask } from "./mess.js";
+import { canHandle, rollKinds, TASK_KINDS } from "./tasks.js";
 import { createFloorSign, createInteriorFloorTextures } from "./textures.js";
 
 const WALL_HEIGHT = 3.2;
-const WET_COST = 3;
-const DIRT_MAX = 7;
 const SHIRTS = [0x3b82f6, 0xec4899, 0x10b981, 0xf59e0b, 0xf8fafc, 0x8b5cf6, 0x0ea5e9, 0xef4444];
 
 // Same floor number, same numbers: every visit starts from the same situation
@@ -135,41 +135,7 @@ function createOverlay(grid) {
   };
 }
 
-// ---- Dirt and wet floor ----
-let stainTexture = null;
-function mkStain() {
-  if (!stainTexture) {
-    const canvas = document.createElement("canvas");
-    canvas.width = canvas.height = 128;
-    const ctx = canvas.getContext("2d"), rand = seededRandom(42);
-    for (let i = 0; i < 46; i++) {
-      const a = rand() * Math.PI * 2, d = rand() ** 1.5 * 46, r = 4 + rand() * 15 * (1 - d / 60);
-      ctx.fillStyle = `rgba(${64 + (rand() * 26 | 0)}, 44, 24, 0.42)`;
-      ctx.beginPath();
-      ctx.arc(64 + Math.cos(a) * d, 64 + Math.sin(a) * d, r, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    stainTexture = new THREE.CanvasTexture(canvas);
-    stainTexture.colorSpace = THREE.SRGBColorSpace;
-  }
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1.35, 1.2).rotateX(-Math.PI / 2),
-    new THREE.MeshStandardMaterial({ map: stainTexture, transparent: true, depthWrite: false, roughness: 0.7 }));
-  mesh.position.y = 0.03;
-  return mesh;
-}
-
-function mkPuddle() {
-  const shape = new THREE.Shape();
-  shape.moveTo(-0.85, 0);
-  shape.bezierCurveTo(-0.9, 0.7, -0.2, 0.55, 0.1, 0.68);
-  shape.bezierCurveTo(0.8, 0.8, 0.95, 0.2, 0.84, -0.12);
-  shape.bezierCurveTo(0.75, -0.75, 0.1, -0.5, -0.25, -0.64);
-  shape.bezierCurveTo(-0.7, -0.75, -0.8, -0.4, -0.85, 0);
-  const mesh = new THREE.Mesh(new THREE.ShapeGeometry(shape, 12).rotateX(-Math.PI / 2),
-    new THREE.MeshPhysicalMaterial({ color: 0x5fb3e8, roughness: 0.04, metalness: 0.1, transparent: true, opacity: 0.55, depthWrite: false }));
-  mesh.position.y = 0.034;
-  return mesh;
-}
+let nextTaskId = 1;
 
 // ---- One layout, ready to be shown as any of its floors ----
 function buildLayout(layoutId) {
@@ -200,16 +166,66 @@ function buildLayout(layoutId) {
   const people = plan.people.map(({ shirt, path }, i) => {
     const person = mkPersonIndoor(shirt, i % PERSON_LOOKS);
     group.add(person.group);
-    return { ...person, path, idx: 0, active: true, cell: null, next: null, heading: null, wait: 0, x: 0, z: 0, speed: path ? 1.45 : 1.2 + (i % 3) * 0.2, phase: i, stride: 0 };
+    return { ...person, path, idx: 0, active: true, cell: null, next: null, heading: null, wait: 0, x: 0, z: 0, speed: path ? 1.45 : 1.2 + (i % 3) * 0.2, phase: i, stride: 0, way: 1 };
   });
-  const stains = plan.dirt === false ? [] : Array.from({ length: DIRT_MAX }, mkStain);
-  const puddles = [mkPuddle(), mkPuddle()];
-  const wetSign = mkWetSign();
-  group.add(...stains, ...puddles, wetSign);
 
-  // People mostly keep walking straight on and never step into a robot
+  // ---- Tasks: rubbish, stains and faults (tasks.js) ----
+  let tasks = [];          // [{ id, kind, cell }], replaced as a whole and never changed in place
+  const views = new Map(); // id -> what mess.js made of it
+  const isFault = ({ kind }) => TASK_KINDS[kind].group === "fault";
+  const faultCells = () => tasks.filter(isFault).map((task) => keyOf(task.cell));
+
+  // Cells on the fixed routes of people, where a fault would be in the way
+  const routes = new Set();
+  for (const { path } of people) path?.forEach(([x0, z0], i) => {
+    const [x1, z1] = path[(i + 1) % path.length];
+    for (let k = 0; k <= 20; k++) routes.add(keyOf(posToCell(x0 + (x1 - x0) * k / 20, z0 + (z1 - z0) * k / 20)));
+  });
+
+  const shuffled = (cells, rand) => cells.map((cell) => [rand(), cell]).sort((a, b) => a[0] - b[0]).map(([, cell]) => cell);
+  const isLiftDoor = ([r, c]) => c === 1 && r >= 3 && r <= 6;
+
+  // Random tasks for this layout, each where the robot for it can get to. Faults block their cell, so they go where
+  // the rest of the floor stays connected.
+  function dealTasks(rand) {
+    const taken = new Set(robots.map((robot) => keyOf(robot.cell))), faults = new Set(), dealt = [];
+    const reach = (robot) => grid.reachable(robot.cell, {
+      access: robot.spec.access, occupied: new Set([...faults, ...robots.filter((other) => other !== robot).map((other) => keyOf(other.cell))]),
+    });
+    const cutsOff = (cell) => robots.some((robot) => {
+      const before = reach(robot), key = keyOf(cell), inside = before.some((other) => sameCell(other, cell));
+      faults.add(key);
+      const after = reach(robot);
+      faults.delete(key);
+      return after.length < before.length - (inside ? 1 : 0);
+    });
+    const kinds = rollKinds(layoutId, rand).sort((a, b) => isFault({ kind: b }) - isFault({ kind: a })); // faults first
+    for (const kind of kinds) {
+      const robot = robots.find(({ type }) => canHandle(type, kind)), fault = isFault({ kind });
+      if (!robot) continue;
+      const cell = shuffled(reach(robot), rand).find((spot) => !taken.has(keyOf(spot)) && !isLiftDoor(spot)
+        && !(fault && (routes.has(keyOf(spot)) || cutsOff(spot))));
+      if (!cell) continue;
+      taken.add(keyOf(cell));
+      if (fault) faults.add(keyOf(cell));
+      dealt.push({ id: nextTaskId++, kind, cell });
+    }
+    return dealt;
+  }
+
+  function refreshCosts() {
+    grid.costs.clear();
+    for (const { rows, cols, cost } of plan.zones) {
+      if (!cost) continue;
+      for (const cell of grid.cells) if (cell[0] >= rows[0] && cell[0] <= rows[1] && cell[1] >= cols[0] && cell[1] <= cols[1]) grid.setCost(cell, cost);
+    }
+    for (const { kind, cell } of tasks) grid.setCost(cell, TASK_KINDS[kind].cost ?? 1);
+    overlay.refresh();
+  }
+
+  // People mostly keep walking straight on and never step into a robot or a fault
   function chooseNext(person) {
-    const options = grid.neighbors(person.cell, { occupied: new Set(robots.map((r) => keyOf(r.cell))) });
+    const options = grid.neighbors(person.cell, { occupied: new Set([...robots.map((r) => keyOf(r.cell)), ...faultCells()]) });
     const ahead = options.find(([action]) => action === person.heading);
     const back = { Up: "Down", Down: "Up", Left: "Right", Right: "Left" }[person.heading];
     const turns = options.filter(([action]) => action !== back);
@@ -222,22 +238,62 @@ function buildLayout(layoutId) {
 
   // Position the person is walking to, or null while standing still
   function targetOf(person) {
-    if (person.path) return person.path[(person.idx + 1) % person.path.length];
+    if (person.path) return person.path[(person.idx + person.way + person.path.length) % person.path.length];
     if (!person.next) chooseNext(person);
     return person.next && cellToPos(person.next);
   }
 
   function arrive(person) {
-    if (person.path) person.idx = (person.idx + 1) % person.path.length;
+    if (person.path) person.idx = (person.idx + person.way + person.path.length) % person.path.length;
     else { person.cell = person.next; person.next = null; }
   }
 
+  // Someone on a fixed route turns round in front of a fault
+  function turnBack(person, [dx, dz]) {
+    const blocked = tasks.some((task) => {
+      if (!isFault(task)) return false;
+      const [x, z] = cellToPos(task.cell), ax = x - person.x, az = z - person.z;
+      return Math.hypot(ax, az) < 1.15 && ax * dx + az * dz > 0;
+    });
+    if (!blocked) return false;
+    arrive(person);
+    person.way = -person.way;
+    person.wait = 0.6;
+    return true;
+  }
+
+  let clock = 0;
   return {
     id: null, // floor number currently shown
     group, grid, robots,
     labels: plan.labels,
-    dirt: [],
     stats: null,
+    get tasks() { return tasks; },
+
+    setTasks(next) {
+      for (const [id, view] of views) {
+        if (next.some((task) => task.id === id)) continue;
+        group.remove(view.group);
+        view.dispose();
+        views.delete(id);
+      }
+      for (const { id, kind, cell } of next) {
+        if (views.has(id)) continue;
+        const view = mkTask(kind), [x, z] = cellToPos(cell);
+        view.group.position.set(x, 0, z);
+        group.add(view.group);
+        views.set(id, view);
+      }
+      tasks = next;
+      refreshCosts();
+    },
+    newTask: (kind, cell) => ({ id: nextTaskId++, kind, cell }),
+    randomTasks: () => dealTasks(Math.random),
+
+    // progress: task id -> { left, gone, toward } (mess.js); tasks that are not in it are untouched
+    showTasks(progress) {
+      for (const [id, view] of views) view.show({ time: clock, ...progress.get(id) });
+    },
 
     // Puts the layout in the situation of one floor
     setFloor(id) {
@@ -256,42 +312,10 @@ function buildLayout(layoutId) {
         robot.group.rotation.y = 0;
       }
 
-      grid.costs.clear();
-      for (const { rows, cols, cost } of plan.zones) {
-        if (!cost) continue;
-        for (const cell of grid.cells) if (cell[0] >= rows[0] && cell[0] <= rows[1] && cell[1] >= cols[0] && cell[1] <= cols[1]) grid.setCost(cell, cost);
-      }
-
-      // Free cells in random order; dirt, water and people are dealt from it. The lift doors stay clear.
-      const access = !!plan.staffOnly;
-      const first = robots.find((robot) => robot.spec.access === access);
-      const open = grid.reachable(first.cell, { access })
-        .filter((cell) => !taken.has(keyOf(cell)) && !(cell[1] === 1 && cell[0] >= 3 && cell[0] <= 6))
-        .map((cell) => [rand(), cell]).sort((a, b) => a[0] - b[0]).map(([, cell]) => cell);
-
-      const wet = [open.shift()];
-      const beside = open.find((cell) => grid.neighbors(wet[0], { access: true }).some(([, next]) => sameCell(next, cell)));
-      if (beside) { wet.push(beside); open.splice(open.indexOf(beside), 1); }
-      puddles.forEach((puddle, i) => {
-        puddle.visible = !!wet[i];
-        if (!wet[i]) return;
-        grid.setCost(wet[i], WET_COST);
-        const [x, z] = cellToPos(wet[i]);
-        puddle.position.set(x, puddle.position.y, z);
-        puddle.rotation.y = rand() * Math.PI * 2;
-      });
-      const [wx, wz] = cellToPos(wet[0]);
-      wetSign.position.set(wx + 0.55, 0, wz + 0.4);
-
-      this.dirt = open.splice(0, stains.length ? DIRT_MAX - Math.floor(rand() * 4) : 0);
-      stains.forEach((stain, i) => {
-        stain.visible = i < this.dirt.length;
-        stain.material.opacity = stain.userData.opacity = 1;
-        if (!stain.visible) return;
-        const [x, z] = cellToPos(this.dirt[i]);
-        stain.position.set(x, stain.position.y, z);
-        stain.rotation.y = rand() * Math.PI * 2;
-      });
+      this.setTasks(dealTasks(rand));
+      for (const { cell } of tasks) taken.add(keyOf(cell));
+      const access = !!plan.staffOnly, first = robots.find((robot) => robot.spec.access === access);
+      const open = shuffled(grid.reachable(first.cell, { access }).filter((cell) => !taken.has(keyOf(cell)) && !isLiftDoor(cell)), rand);
 
       const always = Math.floor(rand() * people.length);
       people.forEach((person, i) => {
@@ -299,30 +323,21 @@ function buildLayout(layoutId) {
         person.group.visible = person.active;
         if (!alone) person.shirt.color.setHex(SHIRTS[Math.floor(rand() * SHIRTS.length)]);
         person.idx = 0;
+        person.way = 1;
         person.next = person.heading = null;
         if (!person.path) person.cell = open[i % open.length];
         [person.x, person.z] = person.path ? person.path[0] : cellToPos(person.cell);
         person.group.position.set(person.x, 0, person.z);
       });
 
-      overlay.refresh();
       this.stats = {
         rooms: plan.labels.map((l) => ({ name: l.text, restricted: l.restricted })),
         staffOnly: access,
         robotCount: robots.length,
         peopleCount: people.filter((person) => person.active).length,
-        dirtCount: this.dirt.length,
         passableCells: grid.cells.length - grid.blocked.size,
         totalCells: grid.cells.length,
       };
-    },
-
-    // The stains on the cells a cleaning robot has already driven over fade away
-    setCleaned(keys) {
-      this.dirt.forEach((cell, i) => { stains[i].userData.opacity = keys.has(keyOf(cell)) ? 0 : 1; });
-    },
-    fadeStains(dt) {
-      for (const { userData, material } of stains) material.opacity += (userData.opacity - material.opacity) * (1 - Math.exp(-dt * 8));
     },
 
     setGridVisible(v) {
@@ -330,6 +345,7 @@ function buildLayout(layoutId) {
     },
 
     update(dt, time) {
+      clock = time;
       // Lidar rings pulse; the simulation moves the robots themselves
       for (const robot of robots) {
         robot.phase += dt * 3.0;
@@ -350,6 +366,7 @@ function buildLayout(layoutId) {
         p.group.position.y = HIP[1] * (Math.cos(p.lLeg.rotation.x) - 1); // both feet stay down when the legs are apart
         if (!target) continue;
         const dx = target[0] - p.x, dz = target[1] - p.z, d = Math.hypot(dx, dz), step = p.speed * dt;
+        if (p.path && turnBack(p, [dx, dz])) continue;
         if (d <= step) { [p.x, p.z] = target; arrive(p); }
         else {
           p.x += (dx / d) * step;

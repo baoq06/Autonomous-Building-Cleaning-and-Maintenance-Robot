@@ -4,7 +4,7 @@ export const TOWER_HEIGHT = 68;
 export const HELIPAD_Y = 50.8;
 
 // A layout is one interior design shared by several floors. Floors with the same layout have the
-// same furniture but their own floor number, dirt, wet floor and people (see setFloor in interiors.js).
+// same furniture but their own floor number, tasks and people (see setFloor in interiors.js).
 // ranges: [from, to] floor numbers, basements are negative (B1 = -1). Listed from the top down.
 export const LAYOUTS = [
   { id: "mechanical", name: "Tầng kỹ thuật & mái", accent: "#94a3b8", ranges: [[66, 68]] },
@@ -137,8 +137,9 @@ export const MOODS = {
   },
 };
 
+// What each type can deal with is in TASK_GROUPS (tasks.js)
 export const ROBOT_SPECS = {
-  quiet_clean: { name: "R1 QuietClean", body: 0xd9e2ea, trim: 0x10b981, ring: 0x10b981, role: "Hút bụi êm", access: false, cleans: true },
-  heavy_clean: { name: "R2 HeavyClean", body: 0xcbd5e1, trim: 0x2563eb, ring: 0x3b82f6, role: "Chà sàn", access: false, cleans: true },
-  maint_bot:   { name: "R3 MaintBot",   body: 0x334155, trim: 0xf59e0b, ring: 0xf59e0b, role: "Kiểm tra thiết bị", access: true, cleans: false },
+  quiet_clean: { name: "R1 QuietClean", body: 0xd9e2ea, trim: 0x10b981, ring: 0x10b981, role: "Hút rác", access: false },
+  heavy_clean: { name: "R2 HeavyClean", body: 0xcbd5e1, trim: 0x2563eb, ring: 0x3b82f6, role: "Chà vết bẩn", access: false },
+  maint_bot:   { name: "R3 MaintBot",   body: 0x334155, trim: 0xf59e0b, ring: 0xf59e0b, role: "Sửa sự cố", access: true },
 };

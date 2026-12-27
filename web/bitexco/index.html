@@ -99,7 +99,7 @@
       <div class="sim-robots" id="sim-robots" role="group" aria-label="Chọn robot"></div>
 
       <label class="sim-field">
-        <span>Điểm đến</span>
+        <span>Nhiệm vụ hoặc điểm đến</span>
         <select id="sim-goal"></select>
       </label>
       <div class="sim-placing" role="group" aria-label="Bấm lên sàn để dời">
@@ -107,6 +107,21 @@
         <button type="button" data-placing="robot" aria-pressed="false">Dời robot</button>
       </div>
       <p class="sim-message" id="sim-message" role="status"></p>
+
+      <div class="sim-tasks">
+        <div class="sim-kind-row">
+          <label class="sim-field">
+            <span>Đặt rác, vết bẩn, sự cố</span>
+            <select id="sim-kind"></select>
+          </label>
+          <button type="button" data-placing="task" aria-pressed="false">Đặt</button>
+        </div>
+        <div class="sim-placing three">
+          <button type="button" id="sim-random" title="Thay bằng rác, vết bẩn và sự cố ngẫu nhiên">Ngẫu nhiên</button>
+          <button type="button" data-placing="erase" aria-pressed="false">Gỡ bớt</button>
+          <button type="button" id="sim-clear">Xóa hết</button>
+        </div>
+      </div>
 
       <div class="sim-algorithm-row">
         <label class="sim-field">
@@ -152,7 +167,7 @@
         <button type="button" id="sim-next" aria-label="Tới một bước" title="Tới một bước"><svg viewBox="0 0 16 16"><path d="M5 3v10l7-5z"/></svg></button>
         <div class="sim-timeline">
           <input type="range" id="sim-range" min="0" max="1" step="1" value="0" aria-label="Dòng thời gian" />
-          <div class="sim-phases"><span id="sim-phase-search"></span><span id="sim-phase-drive"></span></div>
+          <div class="sim-phases"><span id="sim-phase-search"></span><span id="sim-phase-drive"></span><span id="sim-phase-work"></span></div>
         </div>
         <select id="sim-speed" aria-label="Tốc độ">
           <option value="0.25">0.25x</option><option value="0.5">0.5x</option><option value="1" selected>1x</option><option value="2">2x</option><option value="4">4x</option>

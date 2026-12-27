@@ -326,6 +326,7 @@ function buildSkydeck(f) {
     robots: [
       { type: "quiet_clean", home: cell(1, 1) },
       { type: "heavy_clean", home: cell(1, 2) },
+      { type: "maint_bot", home: cell(2, 2) },
     ],
     people: [
       { shirt: 0xec4899, path: walk([-7.4, -7.4 + 0.3], [6.6, -7.4 + 0.3]) },

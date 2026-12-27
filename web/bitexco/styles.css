@@ -814,7 +814,31 @@ body[data-view="interior"] .sim-invite {
   gap: 6px;
 }
 
+.sim-placing.three {
+  grid-template-columns: auto auto auto;
+}
+
+.sim-tasks {
+  display: grid;
+  gap: 6px;
+  padding: 10px 0;
+  border: solid rgba(255, 255, 255, 0.12);
+  border-width: 1px 0;
+}
+
+.sim-kind-row {
+  display: grid;
+  grid-template-columns: 1fr 64px;
+  align-items: end;
+  gap: 6px;
+}
+
+.sim-kind-row button {
+  height: 34px;
+}
+
 .sim-placing button,
+.sim-kind-row button,
 .sim-undo {
   height: 32px;
   border: 1px solid var(--field-border);
@@ -826,11 +850,13 @@ body[data-view="interior"] .sim-invite {
 }
 
 .sim-placing button:hover,
+.sim-kind-row button:hover,
 .sim-undo:hover {
   background: rgba(255, 255, 255, 0.15);
 }
 
-.sim-placing button[aria-pressed="true"] {
+.sim-placing button[aria-pressed="true"],
+.sim-kind-row button[aria-pressed="true"] {
   background: #f4f7fc;
   border-color: #f4f7fc;
   color: #0d1626;
@@ -1102,8 +1128,13 @@ body[data-view="interior"] .sim-invite {
   margin: 0 8px;
 }
 
-/* One track, two phases: the search in the explored colour, the drive in the robot's colour */
+/* One track, three phases: the search in the explored colour, the drive in the robot's colour, the work on the task in
+   white, or in red when the robot is of the wrong type */
+.sim-transport { --work: #f4f7fc; }
+.sim-transport.wrong { --work: #f87171; }
+
 #sim-range {
+  --at-work: calc(7px + (100% - 14px) * var(--split2));
   --at-split: calc(7px + (100% - 14px) * var(--split));
   --at-fill: calc(7px + (100% - 14px) * var(--fill));
   appearance: none;
@@ -1113,7 +1144,7 @@ body[data-view="interior"] .sim-invite {
   height: 32px;
   background:
     linear-gradient(to right, transparent var(--at-fill), rgba(13, 21, 35, 0.66) var(--at-fill)) center / 100% 8px no-repeat,
-    linear-gradient(to right, var(--sim-explored) calc(var(--at-split) - 1.5px), #0d1626 calc(var(--at-split) - 1.5px), #0d1626 calc(var(--at-split) + 1.5px), var(--robot) calc(var(--at-split) + 1.5px)) center / 100% 8px no-repeat;
+    linear-gradient(to right, var(--sim-explored) calc(var(--at-split) - 1.5px), #0d1626 calc(var(--at-split) - 1.5px), #0d1626 calc(var(--at-split) + 1.5px), var(--robot) calc(var(--at-split) + 1.5px), var(--robot) calc(var(--at-work) - 1.5px), #0d1626 calc(var(--at-work) - 1.5px), #0d1626 calc(var(--at-work) + 1.5px), var(--work) calc(var(--at-work) + 1.5px)) center / 100% 8px no-repeat;
   cursor: pointer;
 }
 
@@ -1136,7 +1167,7 @@ body[data-view="interior"] .sim-invite {
 
 .sim-phases {
   display: grid;
-  grid-template-columns: calc(7px + (100% - 14px) * var(--split)) 1fr;
+  grid-template-columns: calc(7px + (100% - 14px) * var(--split)) calc((100% - 14px) * (var(--split2) - var(--split))) 1fr;
   font-size: 12px;
   color: var(--text-secondary);
 }
@@ -1243,6 +1274,7 @@ body.has-run .shortcut-hint {
 
   .sim-field select,
   .sim-field input,
+  .sim-kind-row button,
   .sim-placing button {
     height: 30px;
   }

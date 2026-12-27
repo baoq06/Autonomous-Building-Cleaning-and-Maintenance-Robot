@@ -40,10 +40,12 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { loadGLB } from './doc-glb.js';
-import * as F from '../bitexco/js/furniture.js';
+import * as furniture from '../bitexco/js/furniture.js';
+import * as messes from '../bitexco/js/mess.js';
 import { mergeParts, partsOf } from '../bitexco/js/merge.js';
-import { kindOf, modelUsage, PERSON } from '../bitexco/js/usage.js';
+import { isTask, kindOf, modelUsage, PERSON } from '../bitexco/js/usage.js';
 
+const F = { ...furniture, ...messes };
 const $ = (s) => document.querySelector(s), BIG = 20; // mét, lớn hơn thì gần như chắc là sai đơn vị
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(Math.max(devicePixelRatio, 1.5), 2)); // vẽ lớn hơn màn hình rồi thu lại cho nét
@@ -189,7 +191,7 @@ function show(key) {
 }
 const tag = (name, props = {}, ...kids) => { const n = Object.assign(document.createElement(name), props); n.append(...kids); return n; };
 function describe(i) {
-  const person = i.key === PERSON, unit = person ? 'người' : 'cái', most = person ? 'tối đa ' : '';
+  const person = i.key === PERSON, task = isTask(i.key), unit = person ? 'người' : task ? 'chỗ' : 'cái', most = person || task || i.key === 'mkWetSign' ? 'tối đa ' : '';
   const cells = (u) => [u.floors, u.name, `${most}${num(u.count)} ${unit}${u.storeys > 1 ? ' mỗi tầng' : ''}`, u.storeys > 1 ? `${num(u.count * u.storeys)} ${unit} ở ${u.storeys} tầng` : ''];
   const floors = i.used.length ? tag('table', {}, ...i.used.map((u) => tag('tr', {}, ...cells(u).map((textContent) => tag('td', { textContent }))))) : 'Chưa dùng ở tầng nào';
   const sum = (count) => i.used.reduce((n, u) => n + count(u), 0);
@@ -202,6 +204,7 @@ function describe(i) {
   } else rows.push(['Lỗi', i.error]);
   rows.push(['Tầng đang dùng', floors]);
   if (i.used.length) rows.push(['Cả tòa nhà', `${most}${num(sum((u) => u.count * u.storeys))} ${unit} ở ${sum((u) => u.storeys)} tầng`]);
+  if (task) rows.push(['Các tầng khác', 'Không tự sinh ra, nhưng người dùng đặt được ở mọi tầng']);
   rows.push(['Nguồn', i.source], ['Tên trong mã', i.key]);
   $('#info').replaceChildren(tag('b', { textContent: `${i.id}: ${i.name}` }), tag('dl', {}, ...rows.flatMap(([k, v]) => [tag('dt', { textContent: k }), tag('dd', {}, v)])));
 }

@@ -48,8 +48,24 @@ Bấm đúp vào `xem_model.bat` để xem các model robot và nội thất. C�
 | `web/bitexco/js/layouts-grid.js` | Mặt bằng 9 layout còn lại (hầm xe, thương mại, ăn uống, nhà hàng VIP, lớp học, thư viện, văn phòng chia phòng, văn phòng cao cấp, kỹ thuật), vẽ bằng bản đồ ký tự |
 | `web/bitexco/js/furniture.js` | Đồ vật, người và robot tự vẽ cho các mặt bằng trên |
 | `web/bitexco/js/furnish.js` | Đặt model từ `web/models` lên sàn và tính ô bị chắn |
-| `web/bitexco/js/interiors.js` | Dựng tầng từ mặt bằng: sàn, vách, vết bẩn, sàn ướt, chi phí ô, người và robot |
+| `web/bitexco/js/interiors.js` | Dựng tầng từ mặt bằng: sàn, vách, chi phí ô, người, robot; sinh ngẫu nhiên rác, vết bẩn và sự cố |
+| `web/bitexco/js/tasks.js` | Các loại rác, vết bẩn, sự cố: robot nào xử lý, chi phí ô, tự sinh ra ở tầng nào |
+| `web/bitexco/js/mess.js`, `handling.js` | Hình và chuyển động của rác, vết bẩn, sự cố; động tác xử lý của từng robot |
+| `web/bitexco/js/simulation.js` | Khung mô phỏng: chọn robot, giao việc, đặt hoặc gỡ rác, chạy thuật toán, phát lại |
 | `tests/test_building.py` | Kiểm tra bản đồ |
+
+## Giao việc cho robot (tòa Bitexco)
+
+| Nhóm | Gồm | Robot xử lý |
+|---|---|---|
+| Rác thông thường | Giấy vụn; lon, ly và chai nhựa; bụi và lá khô | R1 QuietClean |
+| Vết bẩn cứng đầu | Bùn đất, thức ăn đổ, vũng nước, mảnh chai vỡ | R2 HeavyClean |
+| Sự cố kỹ thuật | Đám cháy nhỏ, chập điện, rò ống nước, đèn trần rơi | R3 MaintBot |
+
+- Mỗi tầng có sẵn một bộ ngẫu nhiên. Nút *Ngẫu nhiên* tạo bộ khác, *Đặt* để tự bấm lên sàn, *Gỡ bớt* và *Xóa hết* để bỏ đi.
+- Bấm vào một món trên sàn (hoặc chọn trong danh sách) để giao việc cho robot đang chọn.
+- Giao sai loại robot thì robot vẫn tìm đường và đi tới, nhưng không xử lý được.
+- Vết bẩn làm ô tốn chi phí hơn (2 hoặc 3). Sự cố chắn ô, chỉ robot được giao mới tới gần.
 
 ## Chỉnh sửa tòa nhà
 

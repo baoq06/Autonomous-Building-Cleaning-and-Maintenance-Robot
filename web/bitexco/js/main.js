@@ -11,6 +11,7 @@ import { createInteriorManager } from "./interiors.js";
 import { createPipeline } from "./pipeline.js";
 import { createSimulation } from "./simulation.js";
 import { createSky, sunDirection } from "./sky.js";
+import { TASK_GROUPS, TASK_KINDS } from "./tasks.js";
 
 // ---- Renderer ----
 const canvas = document.getElementById("viewport");
@@ -92,7 +93,7 @@ scene.add(exteriorGroup);
 
 const interiors = createInteriorManager();
 scene.add(interiors.root);
-const simulation = createSimulation({ canvas, camera, onRun: showFromAbove });
+const simulation = createSimulation({ canvas, camera, onRun: showFromAbove, onTasks: showTaskCounts });
 
 // ---- State ----
 const state = {
@@ -323,13 +324,21 @@ function updateHUD() {
       <div class="info-divider"></div>
       <div class="info-row"><span class="info-lbl">Robot</span><span class="info-val">${s.robotCount} robot</span></div>
       <div class="info-row"><span class="info-lbl">Nhân sự / khách</span><span class="info-val">${s.peopleCount} người</span></div>
-      <div class="info-row"><span class="info-lbl">Vết bẩn cần dọn</span><span class="info-val">${s.dirtCount}</span></div>
+      ${Object.entries(TASK_GROUPS).map(([key, { short }]) => `<div class="info-row"><span class="info-lbl">${short} cần xử lý</span><span class="info-val" data-group="${key}"></span></div>`).join("")}
       <div class="info-row"><span class="info-lbl">Ô đi được</span><span class="info-val">${s.passableCells}/${s.totalCells} ô</span></div>
       <div class="info-tip">${s.staffOnly ? "Cả tầng là khu hạn chế, chỉ robot bảo trì được vào. " : ""}Bật <b>Lưới AI (G)</b>: xám là đồ vật, đỏ là khu hạn chế, vàng là ô đi tốn hơn (số là chi phí).</div>
     `;
+    simulation.reportTasks();
     rebuildRoomLabelDOM(fObj);
     // Last, because the info card has just changed the height left for the list
     document.querySelector(".layout-row.active").scrollIntoView({ block: "nearest" });
+  }
+}
+
+// Called by the simulation whenever something was added, cleaned up or repaired
+function showTaskCounts(tasks) {
+  for (const cell of infoContent.querySelectorAll("[data-group]")) {
+    cell.textContent = tasks.filter(({ kind }) => TASK_KINDS[kind].group === cell.dataset.group).length;
   }
 }
 

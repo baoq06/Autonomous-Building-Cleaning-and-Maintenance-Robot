@@ -78,7 +78,7 @@ const LAYOUTS = {
       { kind: "crowd", rows: [4, 5], cols: [5, 8], cost: 3 },
     ],
     rooms: [["Thời trang", [2, 2]], ["Nhà sách", [2, 5]], ["Điện máy", [2, 8]], ["Thu ngân", [2, 10]], ["Giày dép", [8, 2]], ["Đồ gia dụng", [8, 8]]],
-    robots: [["quiet_clean", [4, 2]], ["heavy_clean", [6, 2]]],
+    robots: [["quiet_clean", [4, 2]], ["heavy_clean", [6, 2]], ["maint_bot", [6, 3]]],
     people: 6,
   },
 
@@ -105,7 +105,7 @@ const LAYOUTS = {
     zones: [{ kind: "crowd", rows: [2, 2], cols: [2, 9], cost: 3 }, { kind: "hazard", rows: [0, 0], cols: [3, 10] }],
     restricted: [{ rows: [0, 0], cols: [3, 10] }],
     rooms: [["Quầy gọi món", [2, 5]], ["Bếp", [0, 6]], ["Khu bàn ăn", [6, 7]], ["Nơi trả khay", [8, 3]]],
-    robots: [["quiet_clean", [4, 2]], ["heavy_clean", [6, 2]]],
+    robots: [["quiet_clean", [4, 2]], ["heavy_clean", [6, 2]], ["maint_bot", [6, 3]]],
     people: 6,
   },
 
@@ -152,7 +152,7 @@ const LAYOUTS = {
       ["Quầy đón khách", [3, 2]], ["Phòng VIP 1", [2, 4]], ["Phòng VIP 2", [2, 9]], ["Hầm rượu", [2, 11]],
       ["Đàn piano", [5, 6]], ["Ghế bọc cong", [7, 4]], ["Khu lounge", [7, 11]],
     ],
-    robots: [["quiet_clean", [1, 1]], ["heavy_clean", [1, 2]]],
+    robots: [["quiet_clean", [1, 1]], ["heavy_clean", [1, 2]], ["maint_bot", [6, 2]]],
     people: 5,
   },
 
@@ -181,7 +181,7 @@ const LAYOUTS = {
     },
     zones: [{ kind: "crowd", rows: [8, 8], cols: [3, 10], cost: 3 }], // corridor at break time
     rooms: [["Phòng học 1", [4, 4]], ["Phòng học 2", [4, 9]], ["Bục giảng 1", [2, 4]], ["Bục giảng 2", [2, 9]], ["Tủ đồ", [2, 11]], ["Hành lang", [8, 6]]],
-    robots: [["quiet_clean", [1, 1]], ["heavy_clean", [1, 2]]],
+    robots: [["quiet_clean", [1, 1]], ["heavy_clean", [1, 2]], ["maint_bot", [8, 2]]],
     people: 5,
   },
 
@@ -209,7 +209,7 @@ const LAYOUTS = {
     },
     zones: [{ kind: "rug", rows: [6, 8], cols: [5, 9], cost: 2, color: 0x7c5a44 }],
     rooms: [["Quầy thủ thư", [7, 2]], ["Máy tra cứu", [9, 3]], ["Kệ sách", [3, 6]], ["Bàn đọc", [7, 7]], ["Góc đọc yên tĩnh", [8, 11]]],
-    robots: [["quiet_clean", [1, 1]], ["heavy_clean", [1, 2]]],
+    robots: [["quiet_clean", [1, 1]], ["heavy_clean", [1, 2]], ["maint_bot", [3, 2]]],
     people: 4,
   },
 
@@ -279,7 +279,7 @@ const LAYOUTS = {
       { kind: "rug", rows: [6, 8], cols: [7, 11], cost: 2, color: 0x3f4d63 },
     ],
     rooms: [["Phòng giám đốc", [2, 3]], ["Phòng họp cổ đông", [3, 8]], ["Thư ký", [5, 4]], ["Khu tiếp khách", [8, 9]]],
-    robots: [["quiet_clean", [4, 2]], ["maint_bot", [5, 2]]],
+    robots: [["quiet_clean", [4, 2]], ["heavy_clean", [5, 2]], ["maint_bot", [5, 3]]],
     people: 2,
   },
 
@@ -329,7 +329,6 @@ const LAYOUTS = {
     rooms: [["Máy lạnh trung tâm", [2, 5]], ["Bồn nước", [4, 4]], ["Máy bơm", [7, 4]], ["Tủ điện chính", [7, 9]], ["Lối lên mái", [5, 12]]],
     robots: [["maint_bot", [4, 2]]],
     people: 0,
-    dirt: false,
   },
 };
 
@@ -363,9 +362,9 @@ function toPlan(layout, buildCore) {
       branch: (mat, radius, ...points) => f.add([F.mkPipe, mat, radius, points, 0.13], 0, 0), // starts inside a main
     });
 
-    const { floor, shell, zones, staffOnly, dirt } = layout;
+    const { floor, shell, zones, staffOnly } = layout;
     return {
-      sign, floor, shell, zones, staffOnly, dirt,
+      sign, floor, shell, zones, staffOnly,
       labels: [
         { text: "Sảnh thang máy", pos: [-10.2, 2.2, 0.6] },
         ...layout.rooms.map(([text, cell]) => {

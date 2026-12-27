@@ -93,7 +93,7 @@ export function createSimView() {
   const route = new THREE.Group();
   group.add(nodeFrame, hover, start, goal, route);
 
-  let time = 0;
+  let time = 0, pinLift = 0;
   const put = (obj, cell, y) => {
     obj.visible = !!cell;
     if (!cell) return;
@@ -108,7 +108,13 @@ export function createSimView() {
 
   return {
     group,
-    setGoal: (cell) => put(goal, cell, 0),
+    // lift: how much higher the pin floats, above something that stands there
+    setGoal(cell, lift = 0) {
+      put(goal, cell, 0);
+      pinLift = lift;
+    },
+    // Out of sight while the robot works there
+    setGoalPin: (shown) => { pin.visible = base.visible = shown; },
     setStart(cell, color) {
       put(start, cell, 0.1);
       start.material.color.setHex(color);
@@ -150,21 +156,22 @@ export function createSimView() {
         mesh.material.opacity += (opacity - mesh.material.opacity) * k;
         if (!opacity && mesh.material.opacity < 0.01) mesh.visible = false;
       }
-      pin.position.y = 0.09 + 0.09 * Math.sin(time * 2.6);
+      pin.position.y = pinLift + 0.09 + 0.09 * Math.sin(time * 2.6);
       base.scale.setScalar(1 + 0.06 * Math.sin(time * 2.6));
     },
-    showRoute(path, color) {
+    // points: positions [x, z] along the route
+    showRoute(points, color) {
       clearRoute();
-      if (!path) return;
+      if (!points) return;
       const material = new THREE.MeshBasicMaterial({ color });
-      for (let i = 0; i < path.length; i++) {
-        const [x, z] = cellToPos(path[i]);
+      for (let i = 0; i < points.length; i++) {
+        const [x, z] = points[i];
         const dot = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.05, 16), material);
         dot.position.set(x, 0.12, z);
         route.add(dot);
         if (i === 0) continue;
-        const [px, pz] = cellToPos(path[i - 1]);
-        const bar = new THREE.Mesh(new THREE.BoxGeometry(Math.abs(x - px) || 0.2, 0.05, Math.abs(z - pz) || 0.2), material);
+        const [px, pz] = points[i - 1];
+        const bar = new THREE.Mesh(new THREE.BoxGeometry(Math.max(Math.abs(x - px), 0.2), 0.05, Math.max(Math.abs(z - pz), 0.2)), material);
         bar.position.set((x + px) / 2, 0.12, (z + pz) / 2);
         route.add(bar);
       }

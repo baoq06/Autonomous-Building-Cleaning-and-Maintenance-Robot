@@ -26,8 +26,9 @@ const robot_quiet = (b, body, trim) => {
   b.add(L, new THREE.TorusGeometry(0.53, 0.011, 8, 64).rotateX(Math.PI / 2), pose(0, 0.304, 0)); extrude(b, D, disc(0.47, 0.463), 0.006, flat(0.31), 0, 48); soft(b, B, disc(0.46), 0.014, flat(0.314), 0.004, 48);
   lidar(b, 0, 0.32, 0.08, 0.125, B); b.add(L, new THREE.TorusGeometry(0.134, 0.005, 6, 32).rotateX(Math.PI / 2), pose(0, 0.324, 0.08)); block(b, D, 0.24, 0.012, 0.13, pose(0, 0.322, -0.2), 0.005, 1); block(b, 'm3Gloss', 0.22, 0.006, 0.11, pose(0, 0.329, -0.2), 0.002, 1); for (const [i, w] of [0.12, 0.08, 0.15].entries()) block(b, i ? 'm3White' : L, w, 0.001, 0.01, pose(-0.09 + w / 2, 0.3325, -0.235 + i * 0.03), 0.0004, 1); for (const x of [-0.05, 0.05]) { cyl(b, D, 0.026, 0.026, 0.008, pose(x, 0.324, -0.33), 20); cyl(b, x > 0 ? L : 'm3White', 0.017, 0.017, 0.01, pose(x, 0.325, -0.33), 18); }
   sign(b, 'R1', 0.17, 0.1, pose(0, 0.3225, 0.33, -Math.PI / 2), { bg: null, fg: '#24323f' }); soft(b, 'm3Gloss', band(0, 0, 0.6, 0.632, 58 * deg, 122 * deg, 18), 0.09, flat(0.185), 0.008); for (const s of [-1, 1]) { block(b, 'm3Brushed', 0.05, 0.016, 0.012, pose(s * 0.07, 0.115, -0.612), 0.004, 1); for (let i = 0; i < 5; i++) { const a = Math.PI + s * (42 + i * 5) * deg; block(b, D, 0.012, 0.07, 0.01, pose(0.625 * Math.sin(a), 0.19, 0.625 * Math.cos(a), 0, a), 0.004, 1); } } block(b, 'm3Brushed', 0.1, 0.014, 0.01, pose(0, 0.21, -0.633), 0.004, 1); // hộp bụi, chân sạc, khe gió
-  for (const s of [-1, 1]) { const x = s * 0.42, z = 0.43; cyl(b, D, 0.045, 0.035, 0.04, pose(x, 0.045, z), 16); for (let k = 0; k < 3; k++) for (let j = -2; j <= 2; j++) { const a = (k * 120 + s * 20 + j * 7) * deg; rod(b, 'm3MopBlue', 0.0035, [x + 0.03 * Math.cos(a), 0.035, z + 0.03 * Math.sin(a)], [x + 0.15 * Math.cos(a), 0.01, z + 0.15 * Math.sin(a)], 4); } }
 };
+// chổi góc, gốc ở trục quay
+const side_brush = (b, s) => { cyl(b, 'm3MaintTrim', 0.045, 0.035, 0.04, pose(0, 0.045, 0), 16); for (let k = 0; k < 3; k++) for (let j = -2; j <= 2; j++) { const a = (k * 120 + s * 20 + j * 7) * deg; rod(b, 'm3MopBlue', 0.0035, [0.03 * Math.cos(a), 0.035, 0.03 * Math.sin(a)], [0.15 * Math.cos(a), 0.01, 0.15 * Math.sin(a)], 4); } };
 
 // Robot chà sàn: hai mâm chà phía trước, bình nước, thanh gạt nước phía sau
 const robot_heavy = (b, body, trim) => {
@@ -37,12 +38,13 @@ const robot_heavy = (b, body, trim) => {
   for (const s of [-1, 1]) { soft(b, C, outline([[-0.4, 0.6, 0.03], [0.36, 0.6, 0.03], [0.33, 0.74, 0.05], [0.24, 0.82, 0.05], [-0.3, 0.86, 0.05], [-0.4, 0.8, 0.05]]), 0.012, side(s * 0.39), 0.003, 6); sign(b, 'HeavyClean', 0.44, 0.1, pose(s * 0.3985, 0.715, -0.04, 0, s * 90 * deg), { bg: null }); // nước sạch, nhìn qua khe kính
     span(b, 'm3Gloss', [s * 0.411 - 0.004, s * 0.411 + 0.004], [0.28, 0.48], [-0.02, 0.05], 0.002); span(b, 'm3LedCyan', [s * 0.4165 - 0.002, s * 0.4165 + 0.002], [0.29, 0.42], [-0.005, 0.035]); wheel(b, s * 0.375, 0.13, -0.17, 0.13, 0.075, s, 6); block(b, D, 0.05, 0.1, 0.34, pose(s * 0.4, 0.26, -0.17), 0.03); }
   block(b, D, 0.7, 0.09, 0.1, pose(0, 0.2, 0.47), 0.04); block(b, 'm3Gloss', 0.58, 0.17, 0.06, pose(0, 0.7, 0.425, -7 * deg), 0.028); for (const s of [-1, 1]) { block(b, L, 0.07, 0.036, 0.012, pose(s * 0.14, 0.705, 0.457, -7 * deg), 0.005, 1); ball(b, 'm3Lens', 0.014, pose(s * 0.235, 0.705, 0.453), 10); block(b, 'm3Headlight', 0.11, 0.03, 0.02, pose(s * 0.23, 0.42, 0.472), 0.009, 1); } ball(b, 'm3Lens', 0.017, pose(0, 0.735, 0.455), 12); sign(b, 'R2', 0.2, 0.11, pose(0, 0.42, 0.4725), { bg: null, fg: '#24323f' });
-  for (const s of [-1, 1]) { cyl(b, 'm3SteelDark', 0.185, 0.17, 0.035, pose(s * 0.2, 0.09, 0.27), 28); cyl(b, C, 0.195, 0.185, 0.05, pose(s * 0.2, 0.048, 0.27), 30); cyl(b, 'm3White', 0.2, 0.195, 0.022, pose(s * 0.2, 0.012, 0.27), 30); } // mâm chà
   soft(b, 'm3Brushed', band(0, 0, 0.55, 0.575, 48 * deg, 132 * deg, 22), 0.035, flat(0.09), 0.004); soft(b, 'm3Rubber', band(0, 0, 0.558, 0.582, 47 * deg, 133 * deg, 22), 0.07, flat(0.04)); for (const s of [-1, 1]) rod(b, 'm3SteelDark', 0.013, [s * 0.2, 0.2, -0.44], [s * 0.2, 0.1, -0.52], 8);
   const hose = [[-0.26, 0.62, -0.47], [-0.29, 0.5, -0.525], [-0.27, 0.3, -0.535], [-0.14, 0.14, -0.55]]; for (let i = 0; i < 3; i++) { rod(b, 'm3Leather', 0.024, hose[i], hose[i + 1], 10); ball(b, 'm3Leather', 0.024, pose(...hose[i + 1]), 10); }
   for (const s of [-1, 1]) { rod(b, 'm3Brushed', 0.014, [s * 0.27, 0.9, -0.37], [s * 0.27, 1.02, -0.47], 10); ball(b, 'm3Brushed', 0.014, pose(s * 0.27, 1.02, -0.47), 8); } rod(b, 'm3Leather', 0.018, [-0.27, 1.02, -0.47], [0.27, 1.02, -0.47], 12); const pad = pose(0, 0.985, -0.29, 0, Math.PI).multiply(pose(0, 0, 0, -38 * deg)); block(b, D, 0.32, 0.2, 0.03, pad, 0.012); block(b, L, 0.28, 0.16, 0.004, pad.clone().multiply(pose(0, 0, 0.016)), 0.001, 1); for (const [i, w] of [0.18, 0.12, 0.2].entries()) block(b, 'm3White', w, 0.014, 0.001, pad.clone().multiply(pose(-0.12 + w / 2, 0.045 - i * 0.038, 0.0186)), 0.0004, 1); // bảng điều khiển phía sau
   lidar(b, 0, 0.918, 0.17, 0.095, B); cyl(b, C, 0.07, 0.07, 0.03, pose(0.2, 0.952, -0.08), 24); block(b, 'm3White', 0.09, 0.014, 0.02, pose(0.2, 0.972, -0.08), 0.005, 1); cyl(b, 'm3Yellow', 0.045, 0.045, 0.014, pose(-0.24, 0.95, -0.16), 20); cyl(b, 'm3Red', 0.026, 0.034, 0.035, pose(-0.24, 0.972, -0.16), 18); post(b, 'm3SteelDark', 0.02, -0.24, 0.06, 0.93, 0.965, 12); lathe(b, 'm3Orange', [[0.034, 0.965], [0.034, 1.005], [0.02, 1.03], [0, 1.034]], pose(-0.24, 0, 0.06), 16);
 };
+// mâm chà, gốc ở trục quay; các túm lông quanh mép cho thấy mâm đang quay
+const scrub_pad = (b, trim) => { const C = paint(trim, 0.35, 0.1); cyl(b, 'm3SteelDark', 0.185, 0.17, 0.035, pose(0, 0.09, 0), 28); cyl(b, C, 0.195, 0.185, 0.05, pose(0, 0.048, 0), 30); cyl(b, 'm3White', 0.2, 0.195, 0.022, pose(0, 0.012, 0), 30); for (let k = 0; k < 8; k++) block(b, k % 2 ? C : 'm3White', 0.05, 0.03, 0.03, pose(0, 0.018, 0, 0, k * 45 * deg).multiply(pose(0.196, 0, 0)), 0.006, 1); };
 
 // Robot bảo trì: khung bốn bánh, hộp dụng cụ, tay gắp và đầu camera trên cột
 const robot_maint = (b, body, trim) => {
@@ -56,13 +58,29 @@ const robot_maint = (b, body, trim) => {
   // cột và đầu camera
   cyl(b, D, 0.06, 0.05, 0.05, pose(-0.08, 0.81, -0.12), 20); post(b, 'm3Brushed', 0.024, -0.08, -0.12, 0.8, 1.16, 16); cyl(b, D, 0.036, 0.036, 0.04, pose(-0.08, 1.02, -0.12), 16); within(b, pose(-0.08, 1.25, -0.1, 4 * deg), () => {
     block(b, B, 0.32, 0.16, 0.17, pose(0, 0, 0), 0.045, 3); block(b, 'm3Gloss', 0.28, 0.12, 0.02, pose(0, 0, 0.08), 0.009); for (const s of [-1, 1]) { lying(b, 'm3Brushed', 0.044, 0.03, pose(s * 0.075, 0, 0.095), 'z', 24); lying(b, 'm3Lens', 0.036, 0.034, pose(s * 0.075, 0, 0.0955), 'z', 22); ball(b, 'm3White', 0.006, pose(s * 0.075 + 0.012, 0.014, 0.113), 6); rod(b, D, 0.004, [s * 0.13, 0.07, -0.05], [s * 0.15, 0.2, -0.07], 6); ball(b, A, 0.008, pose(s * 0.15, 0.2, -0.07), 8); } lying(b, 'm3Red', 0.012, 0.02, pose(0, 0.028, 0.085), 'z', 12); block(b, L, 0.24, 0.008, 0.05, pose(0, 0.081, 0.02), 0.003, 1); lathe(b, 'm3Orange', [[0.03, 0.08], [0.03, 0.115], [0.018, 0.135], [0, 0.138]], pose(0, 0, -0.045), 14); });
-  // tay gắp ba khớp
-  const S = [0.14, 0.83, 0.06], E = [0.17, 1.08, -0.08], W = [0.17, 0.98, 0.24]; cyl(b, D, 0.075, 0.065, 0.06, pose(0.14, 0.81, 0.06), 22); rod(b, A, 0.034, S, E, 16); rod(b, A, 0.028, E, W, 16); for (const [p, r] of [[S, 0.05], [E, 0.046], [W, 0.036]]) { lying(b, D, r, r * 2.3, pose(...p), 'x', 20); lying(b, 'm3Brushed', r * 0.5, r * 2.5, pose(...p), 'x', 14); }
-  rod(b, 'm3Leather', 0.008, [0.21, 0.86, 0.04], [0.222, 1.07, -0.12], 6); rod(b, 'm3Leather', 0.008, [0.222, 1.07, -0.12], [0.205, 1.0, 0.18], 6); rod(b, 'm3Brushed', 0.018, W, [0.17, 0.955, 0.34], 12); block(b, D, 0.1, 0.045, 0.045, pose(0.17, 0.95, 0.355, 14 * deg), 0.01, 1); for (const s of [-1, 1]) { block(b, 'm3Brushed', 0.016, 0.034, 0.085, pose(0.17 + s * 0.04, 0.94, 0.41, 14 * deg, s * 10 * deg), 0.005, 1); block(b, 'm3Rubber', 0.012, 0.03, 0.04, pose(0.17 + s * 0.034, 0.931, 0.45, 14 * deg, -s * 8 * deg), 0.004, 1); }
+  cyl(b, D, 0.075, 0.065, 0.06, pose(0.14, 0.81, 0.06), 22); // đế tay gắp
   lidar(b, -0.12, 0.795, 0.14, 0.07, A); block(b, 'm3SteelDark', 0.36, 0.2, 0.02, pose(0, 0.56, -0.345), 0.008, 1); for (let k = 0; k < 6; k++) block(b, D, 0.3, 0.012, 0.012, pose(0, 0.49 + k * 0.028, -0.357), 0.004, 1); for (const s of [-1, 1]) block(b, 'm3Taillight', 0.07, 0.024, 0.014, pose(s * 0.19, 0.41, -0.344), 0.005, 1);
 };
 
+// Tay gắp ba khớp: vai, khuỷu, cổ tay. Mỗi đoạn có gốc ở khớp của nó, vẽ ở tư thế nghỉ
+const S = [0.14, 0.83, 0.06], E = [0.17, 1.08, -0.08], W = [0.17, 0.98, 0.24];
+const joint = (b, p, r) => { lying(b, 'm3MaintTrim', r, r * 2.3, pose(...p), 'x', 20); lying(b, 'm3Brushed', r * 0.5, r * 2.5, pose(...p), 'x', 14); };
+const from = (b, [x, y, z], draw) => within(b, pose(-x, -y, -z), draw);
+const arm_upper = (b, trim) => from(b, S, () => { rod(b, paint(trim, 0.42, 0.1), 0.034, S, E, 16); joint(b, S, 0.05); rod(b, 'm3Leather', 0.008, [0.21, 0.86, 0.04], [0.222, 1.07, -0.12], 6); });
+const arm_fore = (b, trim) => from(b, E, () => { rod(b, paint(trim, 0.42, 0.1), 0.028, E, W, 16); joint(b, E, 0.046); rod(b, 'm3Leather', 0.008, [0.222, 1.07, -0.12], [0.205, 1.0, 0.18], 6); });
+const arm_hand = (b) => from(b, W, () => {
+  joint(b, W, 0.036); rod(b, 'm3Brushed', 0.018, W, [0.17, 0.955, 0.34], 12); block(b, 'm3MaintTrim', 0.1, 0.045, 0.045, pose(0.17, 0.95, 0.355, 14 * deg), 0.01, 1);
+  for (const s of [-1, 1]) { block(b, 'm3Brushed', 0.016, 0.034, 0.085, pose(0.17 + s * 0.04, 0.94, 0.41, 14 * deg, s * 10 * deg), 0.005, 1); block(b, 'm3Rubber', 0.012, 0.03, 0.04, pose(0.17 + s * 0.034, 0.931, 0.45, 14 * deg, -s * 8 * deg), 0.004, 1); }
+});
+
 export const ROBOTS = { quiet_clean: robot_quiet, heavy_clean: robot_heavy, maint_bot: robot_maint };
+// Bộ phận chuyển động của robot: [tên, hàm vẽ, tham số, vị trí so với bộ phận chứa nó, tên bộ phận chứa nó]
+const less = (a, b) => a.map((v, i) => v - b[i]);
+export const ROBOT_PARTS = {
+  quiet_clean: () => [['left', side_brush, [-1], [-0.42, 0, 0.43]], ['right', side_brush, [1], [0.42, 0, 0.43]]],
+  heavy_clean: (trim) => [['left', scrub_pad, [trim], [-0.2, 0, 0.27]], ['right', scrub_pad, [trim], [0.2, 0, 0.27]]],
+  maint_bot: (trim) => [['shoulder', arm_upper, [trim], S], ['elbow', arm_fore, [trim], less(E, S), 'shoulder'], ['wrist', arm_hand, [], less(W, E), 'elbow']],
+};
 
 // ------------------------------------------------------------ người
 const UP = pose(0, 0, 0, -Math.PI / 2); // loft chạy dọc thân: [độ cao, nửa rộng, -mép trước, mép sau]
