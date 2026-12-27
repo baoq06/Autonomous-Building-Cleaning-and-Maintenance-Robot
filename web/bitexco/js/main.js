@@ -37,16 +37,17 @@ const EXT_PRESETS = {
   "low": { pos: [60, 14, 88],  target: [6, 30, 0] },
   "top": { pos: [16, 146, 62], target: [6, 8, 0] },
 };
-// Interiors are framed between the side panels: `span` is the width that must stay visible
+// Interiors are framed between the side panels: `span` is the width that must stay visible, `depth` the height on the
+// screen between the bars above and below, for the view from above
 const INT_PRESETS = {
   "3D":  { pos: [4.5, 25, 34], target: [0, 0, 1.6], span: 36 },
   "low": { pos: [11, 10, 29], target: [0, 0, 1.2], span: 38 },
-  "top": { pos: [0, 40, 6], target: [0, 0, 1.4], span: 34 },
+  "top": { pos: [0, 40, 4.6], target: [0, 0, 0], span: 34, depth: 21.5 },
 };
 const INT52_PRESETS = {
   "3D":  { pos: [10, 25, 38], target: [6.6, 0, 1.6], span: 50 },
   "low": { pos: [16, 12, 34], target: [6.6, 0, 1.2], span: 52 },
-  "top": { pos: [6.6, 50, 9], target: [6.6, 0, 1.4], span: 48 },
+  "top": { pos: [6.6, 50, 7.6], target: [6.6, 0, 0], span: 48, depth: 21.5 },
 };
 
 // ---- Light ----
@@ -91,7 +92,7 @@ scene.add(exteriorGroup);
 
 const interiors = createInteriorManager();
 scene.add(interiors.root);
-const simulation = createSimulation({ canvas, camera });
+const simulation = createSimulation({ canvas, camera, onRun: showFromAbove });
 
 // ---- State ----
 const state = {
@@ -102,6 +103,7 @@ const state = {
   showLabels: true,
   showGrid: false,
   autoOrbit: false,
+  viewChosen: false, // the user picked a view for this floor, so a search does not change it
   camLerp: null, // { pos, target } the camera is gliding to
 };
 
@@ -111,15 +113,23 @@ function getPresets(viewMode, floorId) {
 }
 
 // Moves an interior preset back until `span` fits in the gap between the two side panels
-function fitPreset({ pos, target, span }) {
+function fitPreset({ pos, target, span, depth }) {
   if (!span) return { pos, target };
   const w = window.innerWidth, h = window.innerHeight;
   const gap = document.querySelector(".right-rail").getBoundingClientRect().left
     - document.querySelector(".sim-panel").getBoundingClientRect().right;
-  const visible = 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * (Math.max(gap, w * 0.35) / h);
-  const at = new THREE.Vector3(...target);
-  const offset = new THREE.Vector3(...pos).sub(at).setLength(Math.min(span / visible, controls.maxDistance));
-  return { pos: offset.add(at).toArray(), target };
+  const perHeight = 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)); // visible height at distance 1
+  let distance = span / (perHeight * Math.max(gap, w * 0.35) / h);
+  const at = new THREE.Vector3(...target), offset = new THREE.Vector3(...pos).sub(at);
+  if (depth) {
+    const mood = document.querySelector(".mood-bar").getBoundingClientRect();
+    const top = Math.abs(mood.left + mood.width / 2 - w / 2) < 40 ? mood.bottom : 0; // it moves aside in a narrow window
+    const bottom = document.querySelector(".bottom-dock").getBoundingClientRect().top;
+    distance = Math.max(distance, depth / (perHeight * Math.max(bottom - top, h * 0.35) / h));
+    at.z += (h - top - bottom) / 2 / h * perHeight * distance; // to the middle between the bars
+  }
+  offset.setLength(Math.min(distance, controls.maxDistance));
+  return { pos: offset.add(at).toArray(), target: at.toArray() };
 }
 
 function moveCameraTo(presetName = "3D", instant = false) {
@@ -137,6 +147,21 @@ function moveCameraTo(presetName = "3D", instant = false) {
       target: new THREE.Vector3(...p.target),
     };
   }
+}
+
+// moveCameraTo plus the button of that view
+function useView(presetName, instant = false) {
+  moveCameraTo(presetName, instant);
+  document.querySelectorAll(".ctrl-btn[data-preset]").forEach((b) => b.classList.toggle("active", b.dataset.preset === presetName));
+}
+
+// The cells of a search are only easy to read from above. Once per floor, and not after the user picked another view
+function showFromAbove() {
+  if (state.viewChosen) return;
+  state.viewChosen = true;
+  state.autoOrbit = false;
+  btnOrbit.classList.remove("active");
+  useView("top");
 }
 
 function applyMood(moodKey) {
@@ -334,7 +359,7 @@ function rebuildRoomLabelDOM(fObj) {
     el.className = `room-label${lbl.restricted ? " restricted" : ""}`;
     el.textContent = lbl.text;
     roomLabelsLayer.appendChild(el);
-    return { el, pos: new THREE.Vector3(...lbl.pos), shown: true, goal: false };
+    return { el, pos: new THREE.Vector3(...lbl.pos), shown: true, goal: false, w: 0, h: 0, side: 0, shift: null };
   });
 }
 
@@ -347,8 +372,7 @@ function enterExterior(instant = false) {
   pipeline.settle();
   controls.minDistance = 14;
   controls.maxDistance = 195;
-  moveCameraTo("3D", instant);
-  document.querySelectorAll(".ctrl-btn[data-preset]").forEach((x) => x.classList.toggle("active", x.dataset.preset === "3D"));
+  useView("3D", instant);
   updateHUD();
 }
 
@@ -372,8 +396,8 @@ function enterFloor(floorId) {
   controls.maxDistance = 140; // the helipad needs it on a narrow window
   document.body.dataset.view = state.viewMode;
   if (!sameLayout) {
-    moveCameraTo("3D", false);
-    document.querySelectorAll(".ctrl-btn[data-preset]").forEach((x) => x.classList.toggle("active", x.dataset.preset === "3D"));
+    state.viewChosen = false;
+    useView("3D");
   }
   updateHUD();
 }
@@ -387,8 +411,8 @@ document.querySelectorAll(".mood-btn").forEach((b) => b.addEventListener("click"
 document.querySelectorAll(".ctrl-btn[data-preset]").forEach((b) => {
   b.addEventListener("click", () => {
     state.autoOrbit = false;
-    moveCameraTo(b.dataset.preset, false);
-    document.querySelectorAll(".ctrl-btn[data-preset]").forEach((x) => x.classList.toggle("active", x === b));
+    state.viewChosen = b.dataset.preset !== "top"; // the view from above is fitted again once the player bar is there
+    useView(b.dataset.preset);
     btnOrbit.classList.remove("active");
   });
 });
@@ -398,8 +422,7 @@ btnOrbit.addEventListener("click", () => {
 });
 document.getElementById("btn-reset").addEventListener("click", () => {
   state.autoOrbit = false;
-  moveCameraTo("3D", false);
-  document.querySelectorAll(".ctrl-btn[data-preset]").forEach((x) => x.classList.toggle("active", x.dataset.preset === "3D"));
+  useView("3D");
   updateHUD();
 });
 btnPause.addEventListener("click", () => { state.paused = !state.paused; updateHUD(); });
@@ -420,14 +443,14 @@ window.addEventListener("keydown", (e) => {
   if (e.target.closest?.("select, input:not([type=range])") || e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.code === "Space" && e.target.closest?.("button")) return;
   const onSlider = e.target.closest?.("input"); // there the arrow keys move the slider
+  if (e.key === "Escape" && simulation.cancelPlacing()) return;
   if (e.key === "Escape" || (e.key === "0" && !typed)) enterExterior();
   else if (/^[0-9]$/.test(e.key)) typeFloor(e.key);
   else if (e.key === "PageUp" || e.key === "PageDown" || (!onSlider && (e.key === "ArrowUp" || e.key === "ArrowDown"))) {
     e.preventDefault();
     stepFloor(e.key.endsWith("Up") ? 1 : -1);
   } else if (e.key.toLowerCase() === "r") {
-    moveCameraTo("3D", false);
-    document.querySelectorAll(".ctrl-btn[data-preset]").forEach((x) => x.classList.toggle("active", x.dataset.preset === "3D"));
+    useView("3D");
   } else if (e.key.toLowerCase() === "l" && state.viewMode === "interior") btnLabels.click();
   else if (e.key.toLowerCase() === "g" && state.viewMode === "interior") btnGrid.click();
   else if (e.code === "Space") { e.preventDefault(); if (!simulation.togglePlay()) btnPause.click(); }
@@ -518,18 +541,44 @@ let simTime = 0;
 let infoTick = 0;
 const tmpProj = new THREE.Vector3();
 
-function placeLabels() {
+// Screen rectangle around something standing at (x, z), `height` tall and `reach` to each side
+function screenBox(x, z, height, reach) {
+  const w = window.innerWidth / 2, h = window.innerHeight / 2;
+  tmpProj.set(x, 0, z).applyMatrix4(camera.matrixWorldInverse);
+  const r = reach * h / (Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * -tmpProj.z);
+  tmpProj.set(x, 0, z).project(camera);
+  const x0 = w + tmpProj.x * w, y0 = h - tmpProj.y * h;
+  tmpProj.set(x, height, z).project(camera);
+  const x1 = w + tmpProj.x * w, y1 = h - tmpProj.y * h;
+  return { left: Math.min(x0, x1) - r, right: Math.max(x0, x1) + r, top: Math.min(y0, y1) - r, bottom: Math.max(y0, y1) + r };
+}
+
+// Labels make way, up or down, for the robots, the goal pin and the labels before them
+const LABEL_GAP = 3;
+function placeLabels(dt) {
   const goal = simulation.goalPosition(), w = window.innerWidth / 2, h = window.innerHeight / 2;
+  const taken = interiors.active.robots.map(({ group: { position } }) => screenBox(position.x, position.z, 0.5, 0.6));
+  if (goal) taken.push(screenBox(...goal, 1.6, 0.4));
   for (const item of roomLabelEls) {
-    tmpProj.copy(item.pos);
-    // Lift the label of the goal room clear of the goal pin
     const isGoal = !!goal && Math.hypot(goal[0] - item.pos.x, goal[1] - item.pos.z) < 2.4;
-    if (isGoal) tmpProj.y = Math.max(tmpProj.y, 3.4);
     if (isGoal !== item.goal) item.el.classList.toggle("goal", (item.goal = isGoal));
-    tmpProj.project(camera);
+    tmpProj.copy(item.pos).project(camera);
     const shown = tmpProj.z <= 1;
     if (shown !== item.shown) item.el.style.visibility = (item.shown = shown) ? "" : "hidden";
-    if (shown) item.el.style.transform = `translate(-50%, -50%) translate3d(${(w + tmpProj.x * w).toFixed(1)}px, ${(h - tmpProj.y * h).toFixed(1)}px, 0)`;
+    if (!shown) continue;
+    if (!item.w) { item.w = item.el.offsetWidth / 2; item.h = item.el.offsetHeight / 2; }
+    const x = w + tmpProj.x * w, y = h - tmpProj.y * h;
+    let shift = 0;
+    for (let i = 0; i < 5; i++) {
+      const hit = taken.find((b) => x - item.w < b.right && x + item.w > b.left && y + shift - item.h < b.bottom && y + shift + item.h > b.top);
+      if (!hit) break;
+      item.side ||= y <= (hit.top + hit.bottom) / 2 ? -1 : 1;
+      shift = item.side < 0 ? hit.top - LABEL_GAP - item.h - y : hit.bottom + LABEL_GAP + item.h - y;
+    }
+    if (!shift) item.side = 0;
+    item.shift = item.shift === null ? shift : item.shift + (shift - item.shift) * (1 - Math.exp(-dt * 10)); // glides instead of jumping
+    taken.push({ left: x - item.w, right: x + item.w, top: y + shift - item.h, bottom: y + shift + item.h });
+    item.el.style.transform = `translate(-50%, -50%) translate3d(${x.toFixed(1)}px, ${(y + item.shift).toFixed(1)}px, 0)`;
   }
 }
 
@@ -559,7 +608,7 @@ function animate(now) {
   controls.autoRotateSpeed = 0.85;
   controls.update(dt);
   camera.updateMatrixWorld();
-  if (state.viewMode === "interior" && state.showLabels) placeLabels();
+  if (state.viewMode === "interior" && state.showLabels) placeLabels(dt);
 
   pipeline.render();
 }

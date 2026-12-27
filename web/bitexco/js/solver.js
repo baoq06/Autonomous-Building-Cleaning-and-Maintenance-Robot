@@ -6,10 +6,13 @@
 //   grid.cost(cell) -> step_cost of driving into that cell: 1, or more on rugs, ramps, wet floor...
 //
 // and resolves to:
-//   { steps: [{ node: [r, c], frontier: [[r, c], ...], explored: [[r, c], ...] }, ...],
+//   { steps: [{ node: [r, c], frontier: [[r, c], ...], explored: [[r, c], ...], scores }, ...],
 //     path: [[r, c], ...] from start to goal, or null when there is none,
 //     cost: number or null }
 //   One step = the state of the search right after `node` was expanded.
+//   frontier: the cell that will be taken out next comes first (front of the queue, top of the stack, lowest f...).
+//   scores: optional, { "r,c": { g, h, f }, ... } for the cells of this step. Leave out what the algorithm does not
+//   use, for example { g } for UCS and { h } for GBFS. The panel shows whatever is there.
 
 import { keyOf, sameCell } from "./grid.js";
 

@@ -103,8 +103,8 @@
         <select id="sim-goal"></select>
       </label>
       <div class="sim-placing" role="group" aria-label="Bấm lên sàn để dời">
-        <button type="button" data-placing="goal">Dời điểm đến</button>
-        <button type="button" data-placing="robot">Dời robot</button>
+        <button type="button" data-placing="goal" aria-pressed="false">Dời điểm đến</button>
+        <button type="button" data-placing="robot" aria-pressed="false">Dời robot</button>
       </div>
       <p class="sim-message" id="sim-message" role="status"></p>
 
@@ -126,7 +126,8 @@
           <thead><tr><th scope="col">Thuật toán</th><th scope="col">Số ô đi</th><th scope="col">Chi phí</th><th scope="col">Đã xét</th></tr></thead>
           <tbody id="sim-rows"></tbody>
         </table>
-        <p class="sim-message" id="sim-empty">Chạy nhiều thuật toán trên cùng một đề để so sánh kết quả ở đây.</p>
+        <p class="sim-message" id="sim-empty"></p>
+        <button type="button" class="sim-undo" id="sim-undo" hidden>Lấy lại bảng cũ</button>
       </div>
     </div>
   </aside>
@@ -136,9 +137,13 @@
     <section class="glass-card sim-transport" id="sim-transport" aria-label="Phát lại quá trình tìm đường" hidden>
       <div class="sim-readout">
         <span class="sim-status" id="sim-status"></span>
-        <span class="sim-key node">Node <b id="sim-node"></b></span>
+        <span class="sim-key node">Node <b id="sim-node"></b> <span id="sim-node-score" hidden></span></span>
         <span class="sim-key frontier">Frontier <b id="sim-frontier"></b></span>
         <span class="sim-key explored">Explored <b id="sim-explored"></b></span>
+      </div>
+      <div class="sim-upcoming">
+        <span>Lấy ra tiếp theo</span>
+        <ol id="sim-queue" aria-label="Các ô trong Frontier, ô lấy ra trước đứng đầu"></ol>
       </div>
       <div class="sim-player">
         <button type="button" id="sim-first" aria-label="Về đầu" title="Về đầu"><svg viewBox="0 0 16 16"><path d="M3 3h2v10H3zM13 3v10L6 8z"/></svg></button>
