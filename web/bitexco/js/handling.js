@@ -3,9 +3,11 @@
 // (0..1), so the timeline can be dragged to any moment.
 
 import * as THREE from "three";
+import { wallGap } from "./grid.js";
 import { TASK_KINDS } from "./tasks.js";
 
 export const STAND_OFF = 1.2; // metres from the middle of the task at which a robot stops to start on it
+const CLEAR = 0.65; // radius of R1 and R2, which stay this far from the outer wall while they clean
 
 // Length of a job on the timeline, in the units of simulation.js
 const UNITS = { trash: 54, stain: 66, fault: 84 }, WRONG_UNITS = 28;
@@ -68,7 +70,7 @@ export function createHandling() {
   const matrix = new THREE.Matrix4();
   let used = 0;
   function ball(x, y, z, size, color) {
-    if (size <= 0.002 || used === MOST) return;
+    if (size <= 0.002 || used === MOST || wallGap(x, z) < 0) return; // nothing gets through the outer wall
     balls.setMatrixAt(used, matrix.makeScale(size, size, size).setPosition(x, y, z));
     balls.setColorAt(used++, color);
   }
@@ -96,7 +98,9 @@ export function createHandling() {
   // ---- R1: drives into the rubbish swaying from side to side while it flies into the brushes, then turns once around ----
   function suck({ robot, goal, stand, yaw, p, ux, uz }) {
     const k = ramp(p, 0.06, 0.7), sway = Math.sin(p * 30) * (1 - ramp(p, 0.58, 0.7)) * ramp(p, 0, 0.08);
-    const x = lerp(stand[0], goal[0], k) + uz * sway * 0.1, z = lerp(stand[1], goal[1], k) - ux * sway * 0.1;
+    const ahead = lerp(stand[0], goal[0], k), beside = lerp(stand[1], goal[1], k);
+    const wide = clamp(wallGap(ahead, beside) - CLEAR, 0, 0.1); // less when the outer wall is close
+    const x = ahead + uz * sway * wide, z = beside - ux * sway * wide;
     robot.group.position.set(x, 0, z);
     robot.group.rotation.y = yaw + sway * 0.24 + ramp(p, 0.72, 0.94) * Math.PI * 2;
     const mouth = [x + ux * 0.44, z + uz * 0.44];
@@ -110,7 +114,9 @@ export function createHandling() {
   // ---- R2: sprays foam on the stain, scrubs over it twice and wipes it dry ----
   function scrub({ robot, goal, stand, yaw, p, ux, uz }) {
     const away = Math.hypot(stand[0] - goal[0], stand[1] - goal[1]);
-    const s = through([[0, -away], [0.2, -away], [0.38, 0.2], [0.52, -0.55], [0.68, 0.2], [0.84, 0], [1, 0]], p);
+    const gap = wallGap(...goal), loss = gap - wallGap(goal[0] + ux * 0.2, goal[1] + uz * 0.2);
+    const past = loss > 0 ? 0.2 * clamp((gap - CLEAR) / loss, 0, 1) : 0.2; // stops in front of the outer wall
+    const s = through([[0, -away], [0.2, -away], [0.38, past], [0.52, -Math.min(away, 0.55)], [0.68, past], [0.84, 0], [1, 0]], p);
     const busy = ramp(p, 0.18, 0.24) * (1 - ramp(p, 0.8, 0.86)), x = goal[0] + ux * s, z = goal[1] + uz * s;
     robot.group.position.set(x, 0, z);
     robot.group.rotation.y = yaw + busy * 0.07 * Math.sin(p * 90);
@@ -129,7 +135,7 @@ export function createHandling() {
 
   // ---- R3: stretches its arm out to the fault, repairs it, clears it away and rolls on to the cell ----
   function repair({ robot, goal, stand, yaw, p, ux, uz, kind }) {
-    const near = kind === "fire" ? 1.12 : 0.98, away = Math.hypot(stand[0] - goal[0], stand[1] - goal[1]);
+    const away = Math.hypot(stand[0] - goal[0], stand[1] - goal[1]), near = Math.min(away, kind === "fire" ? 1.12 : 0.98);
     const s = through([[0, -away], [0.12, -near], [0.82, -near], [0.99, 0], [1, 0]], p);
     robot.group.position.set(goal[0] + ux * s, 0, goal[1] + uz * s);
     robot.group.rotation.y = yaw;

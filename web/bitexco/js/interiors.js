@@ -6,13 +6,14 @@ import { floorCode, FLOOR_MAP, FLOORS, ROBOT_SPECS } from "./config.js";
 import { HIP, PERSON_LOOKS } from "../../models/js/crew3d.js";
 import { createFurnisher } from "./furnish.js";
 import { makeMat, mkFlag, mkPersonIndoor, mkRobot } from "./furniture.js";
-import { cellToPos, FloorGrid, keyOf, nearestCell, posToCell, RX, RZ, sameCell } from "./grid.js";
+import { CELL_D, CELL_W, cellMiddle, cellShape, cellToPos, flatGeometry, FloorGrid, keyOf, nearestCell, planCell, posToCell, RX, RZ, sameCell, SILL, wallGap } from "./grid.js";
 import { PLANS } from "./layouts.js";
-import { mkTask } from "./mess.js";
+import { placeTask } from "./mess.js";
 import { canHandle, rollKinds, TASK_KINDS } from "./tasks.js";
 import { createFloorSign, createInteriorFloorTextures } from "./textures.js";
 
 const WALL_HEIGHT = 3.2;
+const LIDAR_RING = 0.78; // outer radius of the ring that mkRobot draws
 const SHIRTS = [0x3b82f6, 0xec4899, 0x10b981, 0xf59e0b, 0xf8fafc, 0x8b5cf6, 0x0ea5e9, 0xef4444];
 
 // Same floor number, same numbers: every visit starts from the same situation
@@ -68,7 +69,7 @@ function addShell(group, plan) {
   }
   posts.castShadow = true;
   group.add(posts);
-  for (const [y, height, half] of [[0, 0.1, 0.09], [WALL_HEIGHT - 0.04, 0.12, 0.1]]) {
+  for (const [y, height, half] of [[0, 0.1, SILL], [WALL_HEIGHT - 0.04, 0.12, 0.1]]) {
     const band = new THREE.Shape().absellipse(0, 0, RX + half, RZ + half, 0, Math.PI).absellipse(0, 0, RX - half, RZ - half, Math.PI, 0, true);
     const rail = new THREE.Mesh(new THREE.ExtrudeGeometry(band, { depth: height, bevelEnabled: false, curveSegments: 60 }).rotateX(-Math.PI / 2), frame);
     rail.position.y = y;
@@ -102,20 +103,30 @@ function costTexture(cost) {
   return costTextures.get(cost);
 }
 
+// Fill and outline of a cell, ending at the outer wall. The same on every floor, so all of them share these.
+const overlayCache = new Map();
+function overlayShapes(cell) {
+  const key = keyOf(cell);
+  if (!overlayCache.has(key)) {
+    const outline = cellShape(cell, CELL_W - 0.14, CELL_D - 0.13).map(([x, z]) => new THREE.Vector3(x, 0, z));
+    overlayCache.set(key, { tileGeometry: flatGeometry(cellShape(cell, CELL_W - 0.18, CELL_D - 0.17)), edgeGeometry: new THREE.BufferGeometry().setFromPoints(outline) });
+  }
+  return overlayCache.get(key);
+}
+
 function createOverlay(grid) {
   const group = new THREE.Group();
   group.visible = false;
-  const tileGeometry = new THREE.PlaneGeometry(1.72, 1.48).rotateX(-Math.PI / 2);
-  const edgeGeometry = new THREE.EdgesGeometry(new THREE.PlaneGeometry(1.76, 1.52).rotateX(-Math.PI / 2));
   const numberGeometry = new THREE.PlaneGeometry(0.8, 0.8).rotateX(-Math.PI / 2);
   const tiles = grid.cells.map((cell) => {
-    const [x, z] = cellToPos(cell);
+    const [x, z] = cellToPos(cell), [px, pz] = cellMiddle(cell);
+    const { tileGeometry, edgeGeometry } = overlayShapes(cell);
     const tile = new THREE.Mesh(tileGeometry, new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false }));
-    const edge = new THREE.LineSegments(edgeGeometry, new THREE.LineBasicMaterial({ transparent: true, opacity: 0.78 }));
+    const edge = new THREE.LineLoop(edgeGeometry, new THREE.LineBasicMaterial({ transparent: true, opacity: 0.78 }));
     const number = new THREE.Mesh(numberGeometry, new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false }));
     tile.position.set(x, 0.06, z);
     edge.position.set(x, 0.065, z);
-    number.position.set(x, 0.07, z);
+    number.position.set(px, 0.07, pz);
     group.add(tile, edge, number);
     return { cell, tile, edge, number };
   });
@@ -162,6 +173,7 @@ function buildLayout(layoutId) {
     group.add(robot.group);
     return { ...robot, type, home, spec: { ...ROBOT_SPECS[type], ...(name ? { name } : {}) }, cell: null, phase: Math.random() * 6 };
   });
+  grid.seal(robots.map(({ home }) => nearestCell(grid.cells.filter((cell) => grid.passable(cell, { access: true })), ...home)));
   // With a path a person walks along it, without one they wander from cell to cell
   const people = plan.people.map(({ shirt, path }, i) => {
     const person = mkPersonIndoor(shirt, i % PERSON_LOOKS);
@@ -183,7 +195,7 @@ function buildLayout(layoutId) {
   });
 
   const shuffled = (cells, rand) => cells.map((cell) => [rand(), cell]).sort((a, b) => a[0] - b[0]).map(([, cell]) => cell);
-  const isLiftDoor = ([r, c]) => c === 1 && r >= 3 && r <= 6;
+  const isLiftDoor = (cell) => { const [r, c] = planCell(cell); return c === 1 && r >= 3 && r <= 6; };
 
   // Random tasks for this layout, each where the robot for it can get to. Faults block their cell, so they go where
   // the rest of the floor stays connected.
@@ -217,7 +229,10 @@ function buildLayout(layoutId) {
     grid.costs.clear();
     for (const { rows, cols, cost } of plan.zones) {
       if (!cost) continue;
-      for (const cell of grid.cells) if (cell[0] >= rows[0] && cell[0] <= rows[1] && cell[1] >= cols[0] && cell[1] <= cols[1]) grid.setCost(cell, cost);
+      for (const cell of grid.cells) {
+        const [r, c] = planCell(cell);
+        if (r >= rows[0] && r <= rows[1] && c >= cols[0] && c <= cols[1]) grid.setCost(cell, cost);
+      }
     }
     for (const { kind, cell } of tasks) grid.setCost(cell, TASK_KINDS[kind].cost ?? 1);
     overlay.refresh();
@@ -240,7 +255,7 @@ function buildLayout(layoutId) {
   function targetOf(person) {
     if (person.path) return person.path[(person.idx + person.way + person.path.length) % person.path.length];
     if (!person.next) chooseNext(person);
-    return person.next && cellToPos(person.next);
+    return person.next && grid.posOf(person.next);
   }
 
   function arrive(person) {
@@ -252,7 +267,7 @@ function buildLayout(layoutId) {
   function turnBack(person, [dx, dz]) {
     const blocked = tasks.some((task) => {
       if (!isFault(task)) return false;
-      const [x, z] = cellToPos(task.cell), ax = x - person.x, az = z - person.z;
+      const [x, z] = grid.posOf(task.cell), ax = x - person.x, az = z - person.z;
       return Math.hypot(ax, az) < 1.15 && ax * dx + az * dz > 0;
     });
     if (!blocked) return false;
@@ -279,8 +294,7 @@ function buildLayout(layoutId) {
       }
       for (const { id, kind, cell } of next) {
         if (views.has(id)) continue;
-        const view = mkTask(kind), [x, z] = cellToPos(cell);
-        view.group.position.set(x, 0, z);
+        const view = placeTask(kind, grid.posOf(cell));
         group.add(view.group);
         views.set(id, view);
       }
@@ -307,7 +321,7 @@ function buildLayout(layoutId) {
         const free = grid.cells.filter((cell) => grid.passable(cell, { access: robot.spec.access, occupied: taken }));
         robot.cell = nearestCell(free, ...robot.home);
         taken.add(keyOf(robot.cell));
-        const [x, z] = cellToPos(robot.cell);
+        const [x, z] = grid.posOf(robot.cell);
         robot.group.position.set(x, 0, z);
         robot.group.rotation.y = 0;
       }
@@ -326,7 +340,7 @@ function buildLayout(layoutId) {
         person.way = 1;
         person.next = person.heading = null;
         if (!person.path) person.cell = open[i % open.length];
-        [person.x, person.z] = person.path ? person.path[0] : cellToPos(person.cell);
+        [person.x, person.z] = person.path ? person.path[0] : grid.posOf(person.cell);
         person.group.position.set(person.x, 0, person.z);
       });
 
@@ -346,11 +360,11 @@ function buildLayout(layoutId) {
 
     update(dt, time) {
       clock = time;
-      // Lidar rings pulse; the simulation moves the robots themselves
+      // Lidar rings pulse, but never through the outer wall; the simulation moves the robots themselves
       for (const robot of robots) {
         robot.phase += dt * 3.0;
-        const pulse = 0.92 + 0.28 * Math.sin(robot.phase);
-        robot.lidarRing.scale.setScalar(pulse);
+        const pulse = 0.92 + 0.28 * Math.sin(robot.phase), { position } = robot.group;
+        robot.lidarRing.scale.setScalar(Math.min(pulse, Math.max(wallGap(position.x, position.z), 0.5) / LIDAR_RING));
         robot.lidarRing.material.opacity = 0.85 - (pulse - 0.92) * 1.4;
       }
       for (const p of people) {

@@ -12,7 +12,7 @@ import { FLAG_AT, flag_pole, HIP, person_arm, person_body, person_leg, ROBOT_PAR
 import { TOWN } from "../../models/js/town3d.js";
 import { WORK } from "../../models/js/work3d.js";
 import { ROBOT_SPECS } from "./config.js";
-import { CELL_D, CELL_W } from "./grid.js";
+import { flatGeometry, insideWall, PLAN_H, PLAN_W, planToPos } from "./grid.js";
 import { mergeParts, partsOf } from "./merge.js";
 import { createVietnamFlagTexture } from "./textures.js";
 
@@ -216,10 +216,15 @@ function areaTexture(kind, w, d, color) {
   return texture;
 }
 
-// Floor marking that covers whole cells: rows [from, to] x cols [from, to]
+// Floor marking that covers whole cells of the plan: rows [from, to] x cols [from, to]. From the first or last row or column
+// it goes on to the outer wall, like the costs and restricted areas it stands for. Drawn in place, so it is put at 0, 0.
 export function mkArea({ kind, rows, cols, color }) {
-  const w = (cols[1] - cols[0] + 1) * CELL_W - 0.12, d = (rows[1] - rows[0] + 1) * CELL_D - 0.12;
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2).translate(0, 0.018, 0), new THREE.MeshStandardMaterial({
+  const reach = ([from, to], last) => [from === 0 ? -1.5 : from - 0.5, to === last ? last + 1.5 : to + 0.5];
+  const [top, bottom] = reach(rows, PLAN_H - 1), [left, right] = reach(cols, PLAN_W - 1);
+  const [x0, z0] = planToPos([top, left]), [x1, z1] = planToPos([bottom, right]), w = x1 - x0 - 0.12, d = z1 - z0 - 0.12;
+  const geometry = flatGeometry(insideWall((x0 + x1) / 2, (z0 + z1) / 2, w, d)).translate(0, 0.018, 0), { position, uv } = geometry.attributes;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, (position.getX(i) - x0 - 0.06) / w, (z1 - 0.06 - position.getZ(i)) / d);
+  const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({
     map: areaTexture(kind, w, d, color), roughness: kind === "rug" ? 0.95 : 0.6, transparent: kind === "hazard", depthWrite: kind !== "hazard",
   }));
   mesh.receiveShadow = true;

@@ -2,7 +2,7 @@
 // back step by step, drive the robot along the route it found, then let it deal with the task at the end of it.
 
 import * as THREE from "three";
-import { cellToPos, keyOf, nearestCell, posToCell, RX, RZ, sameCell } from "./grid.js";
+import { keyOf, nearestCell, posToCell, RX, RZ, sameCell, wallGap } from "./grid.js";
 import { createHandling, jobUnits, STAND_OFF } from "./handling.js";
 import { ROBOT_SPECS } from "./config.js";
 import { createSimView } from "./sim-view.js";
@@ -51,6 +51,8 @@ export function createSimulation({ canvas, camera, onRun, onTasks }) {
   };
   const visited = new Map(); // floor number -> its problem and results when the user left it
   let progress = new Map();  // task id -> how it looks at this moment of the timeline
+
+  const posOf = (cell) => sim.floor.grid.posOf(cell);
 
   // ---- Problem ----
   const taskAt = (cell, tasks = sim.floor.tasks) => (cell && tasks.find((task) => sameCell(task.cell, cell))) ?? null;
@@ -161,6 +163,7 @@ export function createSimulation({ canvas, camera, onRun, onTasks }) {
     const name = task && lower(TASK_KINDS[task.kind].name), here = sameCell(cell, now.cell);
     const other = robots.some((r) => r !== sim.robot && sameCell(r.cell, cell));
     if (mode === "erase") return task ? null : "Ô này không có gì để gỡ.";
+    if (grid.sealed.has(key)) return "Đồ vật xung quanh chắn hết lối vào ô này.";
     if (grid.blocked.has(key)) return `Ô này có đồ vật, ${mode === "task" ? "không đặt được" : "robot không đứng được"}.`;
     if (mode === "task") {
       if (task) return `Ô này đã có ${name}.`;
@@ -219,9 +222,9 @@ export function createSimulation({ canvas, camera, onRun, onTasks }) {
   // Positions along the route. With a task at the end the robot stops short of it
   let route = [];
   function layRoute() {
-    route = (sim.run?.path ?? []).map(cellToPos);
+    route = (sim.run?.path ?? []).map(posOf);
     if (!jobLength()) return;
-    const [x, z] = route.at(-1), [px, pz] = route.at(-2), k = STAND_OFF / Math.hypot(px - x, pz - z);
+    const [x, z] = route.at(-1), [px, pz] = route.at(-2), k = Math.min(0.9, STAND_OFF / Math.hypot(px - x, pz - z)); // after the cell before, so that it still turns to the task
     route[route.length - 1] = [x + (px - x) * k, z + (pz - z) * k];
   }
 
@@ -230,7 +233,7 @@ export function createSimulation({ canvas, camera, onRun, onTasks }) {
     sim.run.path.forEach((cell, i) => {
       const task = i > 0 && taskAt(cell);
       if (!task || !handles(task) || (sameCell(cell, sim.goal) && jobLength())) return;
-      const k = THREE.MathUtils.clamp((t - i + 0.75) / 0.75, 0, 1), [cx, cz] = cellToPos(cell);
+      const k = THREE.MathUtils.clamp((t - i + 0.75) / 0.75, 0, 1), [cx, cz] = posOf(cell);
       if (k > 0) progress.set(task.id, { left: 1 - k, gone: k < 1 ? 0 : 1, toward: [x - cx, z - cz] });
     });
   }
@@ -308,7 +311,7 @@ export function createSimulation({ canvas, camera, onRun, onTasks }) {
   let yaw = 0;
 
   function parkRobot(robot = sim.robot) {
-    const [x, z] = cellToPos(robot.cell);
+    const [x, z] = posOf(robot.cell);
     robot.group.position.set(x, 0, z);
   }
 
@@ -361,7 +364,7 @@ export function createSimulation({ canvas, camera, onRun, onTasks }) {
       if (working) {
         const task = goalTask(), right = handles(task);
         progress.set(task.id, handling.show({
-          robot: sim.robot, kind: task.kind, right, goal: cellToPos(sim.goal), stand: route.at(-1), yaw, p: (sim.pos - d) / jobLength(),
+          robot: sim.robot, kind: task.kind, right, goal: posOf(sim.goal), stand: route.at(-1), yaw, p: (sim.pos - d) / jobLength(),
         }));
       } else {
         handling.hide(sim.robot);
@@ -571,7 +574,7 @@ export function createSimulation({ canvas, camera, onRun, onTasks }) {
   function cellUnder(e) {
     pointer.set((e.clientX / window.innerWidth) * 2 - 1, 1 - (e.clientY / window.innerHeight) * 2);
     raycaster.setFromCamera(pointer, camera);
-    if (!raycaster.ray.intersectPlane(ground, hit)) return null;
+    if (!raycaster.ray.intersectPlane(ground, hit) || wallGap(hit.x, hit.z) < 0) return null; // nothing beyond the outer wall
     const cell = posToCell(hit.x, hit.z);
     return sim.floor.grid.inside.has(keyOf(cell)) ? cell : null;
   }
@@ -597,6 +600,7 @@ export function createSimulation({ canvas, camera, onRun, onTasks }) {
     // Call leaveFloor before the floor object is switched to another storey
     enterFloor(floor) {
       sim.floor = floor;
+      view.setFloor(floor);
       floor.group.add(view.group, handling.group);
       if (visited.has(floor.id)) restore(visited.get(floor.id));
       else selectRobot(floor.robots[0]);
@@ -613,7 +617,7 @@ export function createSimulation({ canvas, camera, onRun, onTasks }) {
     // Calls onTasks with what there is to do right now
     reportTasks: () => { if (sim.floor) onTasks?.(world().tasks); },
     // [x, z] of the goal pin, or null
-    goalPosition: () => (sim.goal ? cellToPos(sim.goal) : null),
+    goalPosition: () => (sim.goal ? posOf(sim.goal) : null),
     // true when a click on the floor would have moved something
     cancelPlacing() {
       if (!sim.placing) return false;

@@ -46,16 +46,23 @@ Bấm đúp vào `xem_model.bat` để xem các model robot và nội thất. C�
 | `web/bitexco/js/sky.js`, `pipeline.js` | Bầu trời và ánh phản chiếu; khử răng cưa, đổ bóng góc, tự hạ độ nét khi máy yếu |
 | `web/bitexco/js/merge.js` | Gộp đồ vật của một tầng thành vài khối để vẽ nhanh |
 | `web/bitexco/js/config.js` | Bảng gom tầng: `LAYOUTS` cho biết tầng nào dùng chung layout nào |
-| `web/bitexco/js/layouts.js` | Mặt bằng sảnh (T1), văn phòng mở (T10–T26), Skydeck (T49), Sky Bar (T52), đặt đồ theo lưới 14 x 10 ô |
+| `web/bitexco/js/layouts.js` | Mặt bằng sảnh (T1), văn phòng mở (T10–T26), Skydeck (T49), Sky Bar (T52), đặt đồ theo lưới 14 x 10 ô của mặt bằng |
 | `web/bitexco/js/layouts-grid.js` | Mặt bằng 9 layout còn lại (hầm xe, thương mại, ăn uống, nhà hàng VIP, lớp học, thư viện, văn phòng chia phòng, văn phòng cao cấp, kỹ thuật), vẽ bằng bản đồ ký tự |
 | `web/bitexco/js/furniture.js` | Đồ vật, người và robot tự vẽ cho các mặt bằng trên |
 | `web/bitexco/js/furnish.js` | Đặt model từ `web/models` lên sàn và tính ô bị chắn |
+| `web/bitexco/js/grid.js` | Lưới ô của tầng và tường kính cong: ô nào đi được, robot đứng ở đâu trong ô bị tường cắt |
 | `web/bitexco/js/interiors.js` | Dựng tầng từ mặt bằng: sàn, vách, chi phí ô, người, robot; sinh ngẫu nhiên rác, vết bẩn và sự cố |
 | `web/bitexco/js/tasks.js` | Các loại rác, vết bẩn, sự cố: robot nào xử lý, chi phí ô, tự sinh ra ở tầng nào |
 | `web/bitexco/js/mess.js`, `handling.js` | Hình và chuyển động của rác, vết bẩn, sự cố; động tác xử lý của từng robot |
 | `web/bitexco/js/simulation.js` | Khung mô phỏng: chọn robot, giao việc, đặt hoặc gỡ rác, chạy thuật toán, phát lại |
 | `web/bitexco/js/solver.js` | Danh sách thuật toán trên giao diện, gửi đề của tầng cho server giải |
 | `tests/test_building.py`, `tests/test_search.py` | Kiểm tra bản đồ; kiểm tra thuật toán tìm đường |
+
+## Lưới ô và tường cong (tòa Bitexco)
+
+- Robot đi trên lưới 16 x 12 ô: 14 x 10 ô của mặt bằng cộng một vòng ô sát tường kính. Vì vậy số ô trên màn hình lớn hơn số ô trong `layouts.js` và `layouts-grid.js` 1 đơn vị.
+- Ô bị tường cong cắt vẫn là một ô bình thường với thuật toán. Khi vẽ và khi chạy, robot đứng lùi vào trong, chỉ đi và dọn phần sàn bên trong tường.
+- Ô trống nhưng bị đồ đạc chắn hết lối vào thì tô xám như ô có vật cản.
 
 ## Giao việc cho robot (tòa Bitexco)
 

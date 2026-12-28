@@ -9,6 +9,7 @@
 import * as THREE from "three";
 import { LEAK_AT, MESS } from "../../models/js/mess3d.js";
 import { mkWetSign, model } from "./furniture.js";
+import { wallGap } from "./grid.js";
 import { TASK_KINDS } from "./tasks.js";
 
 const SIZE = 1.2; // a little larger than life, to be seen from across the floor; a cell still holds it
@@ -206,4 +207,38 @@ const MAKE = {
   mkPaperTrash, mkPackagingTrash, mkDustTrash, mkMudStain, mkFoodStain, mkPuddleStain, mkGlassStain,
   mkFireFault, mkShortFault, mkLeakFault, mkLampFault,
 };
-export const mkTask = (kind) => MAKE[TASK_KINDS[kind].draw]();
+const mkTask = (kind) => MAKE[TASK_KINDS[kind].draw]();
+
+// How far a kind spreads from its middle in each of DIRECTIONS directions, the first one +X and the next ones towards +Z
+const DIRECTIONS = 24, spreads = new Map();
+const direction = (i) => [Math.cos(i / DIRECTIONS * Math.PI * 2), Math.sin(i / DIRECTIONS * Math.PI * 2)];
+function spreadOf(kind, group) {
+  if (!spreads.has(kind)) {
+    const spread = new Array(DIRECTIONS).fill(0), point = new THREE.Vector3();
+    group.updateMatrixWorld(true);
+    group.traverse(({ isMesh, visible, geometry, matrixWorld }) => {
+      if (!isMesh || !visible) return;
+      const { position } = geometry.attributes;
+      for (let k = 0; k < position.count; k++) {
+        point.fromBufferAttribute(position, k).applyMatrix4(matrixWorld);
+        for (let i = 0; i < DIRECTIONS; i++) { const [x, z] = direction(i); spread[i] = Math.max(spread[i], point.x * x + point.z * z); }
+      }
+    });
+    spreads.set(kind, spread);
+  }
+  return spreads.get(kind);
+}
+
+// A task at [x, z] of a floor. Close to the outer wall it has its flattest side there, so that nothing of it lies outside.
+export function placeTask(kind, [x, z]) {
+  const task = mkTask(kind), spread = spreadOf(kind, task.group);
+  let turn = 0;
+  if (wallGap(x, z) < Math.max(...spread)) {
+    const gapAt = (i) => { const [dx, dz] = direction(i); return wallGap(x + dx * 0.3, z + dz * 0.3); };
+    const all = spread.map((_, i) => i), wall = all.reduce((a, b) => (gapAt(b) < gapAt(a) ? b : a)), flat = all.reduce((a, b) => (spread[b] < spread[a] ? b : a));
+    turn = (flat - wall) / DIRECTIONS * Math.PI * 2;
+  }
+  put(task.group, x, 0, z, turn);
+  const cos = Math.cos(turn), sin = Math.sin(turn);
+  return { ...task, show: ({ toward = null, ...state }) => task.show({ ...state, toward: toward && [toward[0] * cos - toward[1] * sin, toward[0] * sin + toward[1] * cos] }) };
+}

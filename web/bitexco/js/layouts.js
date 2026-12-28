@@ -1,21 +1,23 @@
 // Furniture plans, one per layout id of config.js (see PLANS at the end). The four here are built from
 // web/models, the other nine come from layouts-grid.js.
-// Everything is lined up with the 14 x 10 cell grid (grid.js) so that aisles are exactly one cell wide.
+// Everything is lined up with the 14 x 10 cells of a plan (grid.js) so that aisles are exactly one cell wide. Rows and columns
+// are counted on the plan; on the screen they are one higher, because the grid starts at the outer wall.
 //
 // A plan gets a furnisher and returns { floor, zones, labels, robots, people, isRestricted, sign }:
 //   floor: kind of floor texture (textures.js);
-//   zones: rows [from, to] x cols [from, to] where a cell costs more than 1 to drive into (carpet 2, crowd 3);
+//   zones: rows [from, to] x cols [from, to] where a cell costs more than 1 to drive into (carpet 2, crowd 3), up to the
+//     outer wall when they reach the first or last row or column;
 //   robots: home is the cell a robot waits on; people: routes that stay clear of the furniture;
 //   sign: where the floor number goes.
 // Which model is used on which floor is worked out from these plans (usage.js), so there is no list to maintain.
 
 import * as THREE from "three";
-import { CELL_D, CELL_W, GRID_H, GRID_W, RX, RZ } from "./grid.js";
+import { CELL_D, CELL_W, PLAN_H, PLAN_W, RX, RZ } from "./grid.js";
 import { gridPlans } from "./layouts-grid.js";
 
 // Centre of row r / column c; .5 is the line between two cells
-const X = (c) => (c - (GRID_W - 1) / 2) * CELL_W;
-const Z = (r) => (r - (GRID_H - 1) / 2) * CELL_D;
+const X = (c) => (c - (PLAN_W - 1) / 2) * CELL_W;
+const Z = (r) => (r - (PLAN_H - 1) / 2) * CELL_D;
 const cell = (r, c) => [X(c), Z(r)];
 
 // There and back again along the same points
@@ -54,8 +56,8 @@ function buildLobby(f) {
   f.place("charging_dock", ...cell(1, 1));
   f.place("charging_dock", ...cell(1, 2));
   f.place("info_kiosk", X(1.5), 4.6);
-  f.place("planter_tree", -11.75, 4.4);
-  f.place("console_table", X(1.5), 6.6);
+  f.place("planter_tree", -13.55, 3.72);
+  f.place("console_table", -7.92, 7.25, 90);
 
   // Hall: benches around the trees leave several ways round
   f.place("planter_bench", ...cell(5, 5));
@@ -84,11 +86,11 @@ function buildLobby(f) {
   f.place("storage_shelf", 8.78, -5.2, -90);
 
   f.place("planter_box", 10.5, -6.0);
-  f.place("planter_box", 13.7, 0.9, 90);
-  f.place("planter_box", 13.1, 3.4, 60);
-  f.place("planter_tree", 3.3, -8.6);
-  f.place("planter_tree", -3.6, -8.6);
-  f.place("entrance_door", 0, 9.0, 0, { solid: false });
+  f.place("planter_box", 14.96, 0.6, 90);
+  f.place("planter_box", 13.88, 3.48, 60);
+  f.place("planter_tree", 3.3, -7.7);
+  f.place("planter_tree", -3.6, -7.7);
+  f.place("entrance_door", 0, 9.0);
   for (const s of [-1, 1]) f.place("planter_box", s * 3.3, 8.75, 0);
 
   // Floor finishes: entrance mat, lounge rugs, hazard floor, lotus inlay
@@ -179,8 +181,8 @@ function buildOpenOffice(f) {
   f.rug(5.7, -6.0, 3.6, 4.9, finish(0x5f6d78));
 
   // Print corner behind the stairs
-  f.place("office_printer", 8.6, -6.2);
-  f.place("recycle_bin", 10.0, -6.3);
+  f.place("office_printer", 8.2, -7.55);
+  f.place("recycle_bin", 9.3, -7.2);
 
   // Pantry
   f.rug(7.4, 4.95, 8.4, 3.9, finish(0xffffff, 0.6, { map: f.texture("oak") }));
@@ -198,13 +200,13 @@ function buildOpenOffice(f) {
   f.rug(-10.7, Z(7.5), 2.5, 3.0, finish(0x7f909c));
 
   // Along the glass
-  f.place("phone_booth", 13.65, 0.2, -90);
-  f.place("phone_booth", 13.65, 1.4, -90);
+  f.place("phone_booth", 13.7, -3.02, -90);
+  f.place("phone_booth", 13.7, -1.9, -90);
   f.place("locker", -0.95, -8.95);
   f.place("locker", 0.95, -8.95);
   f.place("whiteboard", X(8) + 0.05, -8.7);
   f.place("planter_box", -3.0, -8.95);
-  for (const [x, z] of [[12.4, -5.0], [13.9, -1.6], [-12.9, -4.3], [-13.0, 4.3], [9.7, 6.75]]) f.place("planter_tree", x, z);
+  for (const [x, z] of [[12.3, -5.0], [13.5, 3.7], [-13.55, -3.75], [-13.55, 3.72], [9.7, 6.75]]) f.place("planter_tree", x, z);
 
   for (const [r, c, turn] of [[1, 1], [1, 2], [0, 3], [9, 3, 180], [9, 10, 180]]) f.place("charging_dock", ...cell(r, c), turn);
 
@@ -224,7 +226,7 @@ function buildOpenOffice(f) {
       { text: "Khu làm việc C", pos: [-2.85, 1.9, 5.2] },
       { text: "Phòng họp", pos: [6.0, 2.7, -4.6] },
       { text: "Khu in ấn", pos: [8.9, 1.9, -5.2] },
-      { text: "Buồng gọi điện", pos: [13.0, 2.7, 0.8] },
+      { text: "Buồng gọi điện", pos: [13.2, 2.7, -2.4] },
       { text: "Pantry & Cà phê", pos: [9.6, 2.0, 4.6] },
       { text: "Góc thư giãn", pos: [-10.4, 1.7, 5.6] },
     ],
@@ -258,8 +260,8 @@ function buildSkydeck(f) {
     for (const [x, z] of [[-3.8, 8.7], [0, 8.9], [3.8, 8.7]]) f.place("view_panel", x, s * z, turn);
   }
   f.place("telescope", -8.9, -7.45, 25);
-  f.place("telescope", 8.9, -7.45, -25);
-  f.place("telescope", 14.3, 0.9, -90);
+  f.place("telescope", 10.9, -6.1, -45);
+  f.place("telescope", 14.35, 2.4, -90);
 
   // Arrival: tickets, queue, information
   f.place("ticket_counter", -10.75, Z(7.5), 90);
@@ -284,7 +286,7 @@ function buildSkydeck(f) {
   // Souvenir shop
   f.place("souvenir_table", 5.7, Z(1.5));
   f.place("souvenir_shelf", 8.72, -5.0, -90);
-  f.place("planter_tree", 10.6, -5.9);
+  f.place("planter_tree", 12.2, -4.95);
 
   // Sky Cafe
   f.place("cafe_counter", 11.75, 4.2, -90);
@@ -295,7 +297,7 @@ function buildSkydeck(f) {
   }
   f.place("recycle_bin", 9.8, 6.75, 145);
 
-  for (const [x, z] of [[13.9, -1.6], [-12.9, -4.3], [-13.0, 4.2], [13.6, 2.6], [-8.6, 7.5]]) f.place("planter_tree", x, z);
+  for (const [x, z] of [[13.1, -4.3], [-13.55, -3.75], [-13.55, 3.72], [13.5, 3.7], [-8.6, 7.5]]) f.place("planter_tree", x, z);
 
   f.rug(7.0, 5.0, 9.6, 4.3, finish(0xffffff, 0.6, { map: f.texture("oak") }));
   f.rug(5.9, Z(1.5) + 0.05, 5.0, 3.0, finish(0xffffff, 0.6, { map: f.texture("terrazzo") }));
@@ -370,8 +372,8 @@ function buildHelipad(f) {
   f.place("corner_sofa", X(8.5), 4.2);
   f.place("coffee_table", X(8.5), 6.12);
   f.place("floor_lamp", X(9.5) + 0.35, 3.45, 180);
-  f.place("lounge_chair", -10.9, 5.6, 115);
-  f.place("lounge_chair", -11.2, 4.1, 70);
+  f.place("lounge_chair", -11.9, 5.2, 115);
+  f.place("lounge_chair", -13.36, 3.65, 70);
 
   // Arrival
   f.place("host_stand", X(2.5), -1.65, -90);
@@ -381,7 +383,7 @@ function buildHelipad(f) {
   f.place("charging_dock", ...cell(1, 2));
   f.place("high_table", 0, 8.75);
   for (const dx of [-0.48, 0.48]) f.place("bar_stool", dx, 8.2);
-  for (const [x, z] of [[-12.9, -4.3], [-8.4, 7.6], [4.6, -8.5], [-5.2, 8.6], [5.6, 8.3]]) f.place("planter_tree", x, z);
+  for (const [x, z] of [[-13.55, -3.75], [-8.4, 7.6], [4.6, -8.5], [-5.2, 8.6], [5.6, 8.3]]) f.place("planter_tree", x, z);
 
   // Open deck, staff only. One gate in the glass line.
   f.wall([DECK_X, -8.35], [DECK_X, 0], { glass: true });

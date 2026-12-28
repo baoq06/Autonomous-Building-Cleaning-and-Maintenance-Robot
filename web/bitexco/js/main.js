@@ -326,7 +326,7 @@ function updateHUD() {
       <div class="info-row"><span class="info-lbl">Nhân sự / khách</span><span class="info-val">${s.peopleCount} người</span></div>
       ${Object.entries(TASK_GROUPS).map(([key, { short }]) => `<div class="info-row"><span class="info-lbl">${short} cần xử lý</span><span class="info-val" data-group="${key}"></span></div>`).join("")}
       <div class="info-row"><span class="info-lbl">Ô đi được</span><span class="info-val">${s.passableCells}/${s.totalCells} ô</span></div>
-      <div class="info-tip">${s.staffOnly ? "Cả tầng là khu hạn chế, chỉ robot bảo trì được vào. " : ""}Bật <b>Lưới AI (G)</b>: xám là đồ vật, đỏ là khu hạn chế, vàng là ô đi tốn hơn (số là chi phí).</div>
+      <div class="info-tip">${s.staffOnly ? "Cả tầng là khu hạn chế, chỉ robot bảo trì được vào. " : ""}Bật <b>Lưới AI (G)</b>: xám là đồ vật, đỏ là khu hạn chế, vàng là ô đi tốn hơn (số là chi phí). Ô sát tường được cắt theo tường, robot chỉ đi và dọn phần bên trong.</div>
     `;
     simulation.reportTasks();
     rebuildRoomLabelDOM(fObj);
