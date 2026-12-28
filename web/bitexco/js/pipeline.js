@@ -22,13 +22,13 @@ const QUAD_VERTEX = "varying vec2 vUv; void main() { vUv = uv; gl_Position = vec
 const OCCLUSION_FRAGMENT = `
   varying vec2 vUv;
   uniform sampler2D tDepth;
-  uniform vec2 uTexel, uSlope, uRange;
+  uniform vec2 uTexel, uSlope, uShift, uRange;
   uniform float uRadius, uPower;
   const int SAMPLES = 14;
 
   vec3 at(vec2 uv) {
     float z = uRange.x * uRange.y / (uRange.y - (uRange.y - uRange.x) * textureLod(tDepth, uv, 0.0).x);
-    return vec3((uv * 2.0 - 1.0) * uSlope, -1.0) * z;
+    return vec3((uv * 2.0 - 1.0 + uShift) * uSlope, -1.0) * z;
   }
   float order(vec2 p) { // 4 x 4 pattern of turns, averaged away by the blur
     ivec2 i = ivec2(mod(p, 4.0));
@@ -79,7 +79,7 @@ const quadMaterial = (fragmentShader, uniforms, extra = {}) => new THREE.ShaderM
 export function createPipeline(renderer, scene, camera, sunLight) {
   const frame = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4, depthTexture: new THREE.DepthTexture(4, 4, THREE.UnsignedIntType) });
   const half = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, format: THREE.RGFormat, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false });
-  const occlusion = quadMaterial(OCCLUSION_FRAGMENT, { tDepth: frame.depthTexture, uTexel: new THREE.Vector2(), uSlope: new THREE.Vector2(), uRange: new THREE.Vector2(), uRadius: 1, uPower: 1 });
+  const occlusion = quadMaterial(OCCLUSION_FRAGMENT, { tDepth: frame.depthTexture, uTexel: new THREE.Vector2(), uSlope: new THREE.Vector2(), uShift: new THREE.Vector2(), uRange: new THREE.Vector2(), uRadius: 1, uPower: 1 });
   const blur = quadMaterial(BLUR_FRAGMENT, { tOcclusion: half.texture, uTexel: new THREE.Vector2() },
     { transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.DstColorFactor, blendDst: THREE.ZeroFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor });
   const occlusionQuad = new FullScreenQuad(occlusion), blurQuad = new FullScreenQuad(blur);
@@ -153,6 +153,7 @@ export function createPipeline(renderer, scene, camera, sunLight) {
       if (LEVELS[level].occlusion) {
         const slope = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)), u = occlusion.uniforms;
         u.uSlope.value.set(slope * camera.aspect, slope);
+        u.uShift.value.set(camera.projectionMatrix.elements[8], camera.projectionMatrix.elements[9]); // not 0 when the picture is off centre
         u.uRange.value.set(camera.near, camera.far);
         renderer.setRenderTarget(half);
         occlusionQuad.render(renderer);

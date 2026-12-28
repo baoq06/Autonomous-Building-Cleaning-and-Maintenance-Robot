@@ -487,7 +487,6 @@ export function createSimulation({ canvas, camera, onRun, onTasks }) {
 
   function renderTimeline() {
     $("sim-transport").hidden = !sim.run;
-    document.body.classList.toggle("has-run", !!sim.run);
     if (!sim.run) return;
     const s = searchLength(), end = timelineEnd(), { path } = sim.run, task = jobLength() ? goalTask() : null, right = task && handles(task);
     range.max = end;

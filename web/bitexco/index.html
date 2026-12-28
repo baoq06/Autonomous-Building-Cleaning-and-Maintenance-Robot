@@ -30,54 +30,53 @@
     </div>
   </div>
 
-  <!-- Top-Left Brand Header -->
+  <!-- Name of the building and where the viewer is -->
   <header class="glass-card header-card">
-    <div class="brand-row">
-      <span class="brand-badge">T9</span>
-      <div>
-        <h1 class="brand-title">BITEXCO FINANCIAL TOWER</h1>
-        <div class="brand-sub">
-          <span class="status-dot" id="view-dot"></span>
-          <span id="view-subtitle">Toàn cảnh Quận 1 • Công viên &amp; Đại lộ</span>
-        </div>
-      </div>
+    <span class="brand-badge">T9</span>
+    <div class="brand-text">
+      <h1 class="brand-title">Bitexco Financial Tower</h1>
+      <div class="brand-sub"><span class="status-dot" id="view-dot"></span><span id="view-subtitle">68 tầng nổi, 3 tầng hầm</span></div>
     </div>
+    <button type="button" class="help-btn" popovertarget="help" aria-label="Phím tắt và thông tin">?</button>
   </header>
 
-  <!-- Top-Center Lighting Mood Switcher -->
-  <div class="glass-pill mood-bar" role="group" aria-label="Chế độ ánh sáng">
-    <button class="mood-btn active" data-mood="day" title="Ban ngày">
-      <span class="mood-ico">☀</span> Ban ngày
-    </button>
-    <button class="mood-btn" data-mood="sunset" title="Hoàng hôn">
-      <span class="mood-ico">◐</span> Hoàng hôn
-    </button>
-    <button class="mood-btn" data-mood="night" title="Ban đêm">
-      <span class="mood-ico">☾</span> Ban đêm
-    </button>
+  <div class="glass-card help-card" id="help" popover>
+    <section class="help-city">
+      <h2>Thành phố</h2>
+      <div id="city-info" class="info-content"></div>
+    </section>
+    <section>
+      <h2>Chuột và phím tắt</h2>
+      <dl>
+        <dt>Kéo chuột</dt><dd>Xoay cảnh</dd>
+        <dt>Cuộn</dt><dd>Phóng to, thu nhỏ</dd>
+        <dt>Kéo chuột phải</dt><dd>Dịch chuyển</dd>
+        <dt>Gõ số</dt><dd>Đến tầng đó</dd>
+        <dt>↑ ↓</dt><dd>Lên, xuống một tầng</dd>
+        <dt>0 hoặc Esc</dt><dd>Về toàn cảnh</dd>
+        <dt>R</dt><dd>Về góc nhìn 3D</dd>
+        <dt>Space</dt><dd>Dừng, chạy</dd>
+        <dt>L, G</dt><dd>Nhãn phòng, Lưới AI</dd>
+      </dl>
+    </section>
   </div>
 
-  <!-- Right Floating Elevator Floor Selector + Info Card -->
+  <!-- Floors, and what is on the current floor -->
   <aside class="right-rail">
     <section class="glass-card elevator-card">
       <div class="section-label">
-        <span>CHỌN KHU VỰC / TẦNG</span>
-        <span class="section-chip">71 tầng</span>
+        <span>Chọn tầng</span>
+        <button type="button" class="back-btn" id="btn-exterior" title="Phím 0"><svg class="ico" viewBox="0 0 16 16"><path d="M9.5 3.5L5 8l4.5 4.5"/></svg>Toàn cảnh</button>
       </div>
-
-      <button class="ext-btn active" id="btn-exterior">
-        <span class="ext-ico">◎</span>
-        <span>Toàn cảnh TP (Phím 0)</span>
-      </button>
-
       <div class="floor-list" id="floor-list">
         <!-- Populated dynamically from config.js -->
       </div>
+      <button type="button" class="sim-run-btn" id="sim-enter">Mô phỏng robot ở T1</button>
     </section>
 
     <section class="glass-card info-card">
       <div class="section-label">
-        <span id="info-title">THÔNG TIN KHU VỰC</span>
+        <span id="info-title"></span>
       </div>
       <div id="info-content" class="info-content"></div>
     </section>
@@ -86,12 +85,7 @@
   <!-- Simulation Panel -->
   <aside class="glass-card sim-panel" aria-label="Mô phỏng robot">
     <div class="section-label">
-      <span>MÔ PHỎNG ROBOT</span>
-    </div>
-
-    <div class="sim-invite">
-      <p>Vào một tầng để đặt robot, chọn thuật toán và xem robot tự tìm đường.</p>
-      <button type="button" class="sim-run-btn" id="sim-enter">Vào tầng T1</button>
+      <span>Mô phỏng robot</span>
     </div>
 
     <div class="sim-setup">
@@ -174,19 +168,24 @@
       </div>
     </section>
     <div class="glass-pill ctrl-bar">
-      <button class="ctrl-btn active" data-preset="3D">3D</button>
-      <button class="ctrl-btn" data-preset="low">Góc thấp</button>
-      <button class="ctrl-btn" data-preset="top">Từ trên</button>
-      <span class="ctrl-sep"></span>
-      <button class="ctrl-btn" id="btn-orbit">Tự xoay</button>
-      <button class="ctrl-btn" id="btn-reset">Đặt lại</button>
-      <button class="ctrl-btn" id="btn-pause">Dừng cảnh</button>
-      <span class="ctrl-sep"></span>
-      <button class="ctrl-btn active" id="btn-labels" disabled>Nhãn phòng</button>
-      <button class="ctrl-btn" id="btn-grid" disabled>Lưới AI</button>
-    </div>
-    <div class="shortcut-hint">
-      Kéo chuột: xoay 360° &nbsp;•&nbsp; Cuộn: zoom &nbsp;•&nbsp; Chuột phải: dịch chuyển &nbsp;•&nbsp; Gõ số: đến tầng đó &nbsp;•&nbsp; ↑ ↓: lên xuống tầng &nbsp;•&nbsp; Space: dừng / chạy
+      <div class="ctrl-group" role="group" aria-label="Góc nhìn">
+        <button type="button" class="ctrl-btn active" data-preset="3D">3D</button>
+        <button type="button" class="ctrl-btn" data-preset="low">Góc thấp</button>
+        <button type="button" class="ctrl-btn" data-preset="top">Từ trên</button>
+      </div>
+      <div class="ctrl-group on-floor">
+        <button type="button" class="ctrl-btn active" id="btn-labels">Nhãn phòng</button>
+        <button type="button" class="ctrl-btn" id="btn-grid">Lưới AI</button>
+      </div>
+      <div class="ctrl-group">
+        <button type="button" class="ctrl-btn icon" id="btn-orbit" aria-label="Tự xoay" data-tip="Tự xoay"><svg class="ico" viewBox="0 0 16 16"><path d="M13.5 8a5.5 5.5 0 1 1-1.7-4M13.5 1.8v2.9h-2.9"/></svg></button>
+        <button type="button" class="ctrl-btn icon" id="btn-pause" aria-label="Dừng cảnh" data-tip="Dừng cảnh"><svg class="ico ico-pause" viewBox="0 0 16 16"><path d="M5.5 3.5v9M10.5 3.5v9"/></svg><svg class="ico ico-play" viewBox="0 0 16 16"><path d="M5 3l8 5-8 5z"/></svg></button>
+      </div>
+      <div class="ctrl-group" role="group" aria-label="Ánh sáng">
+        <button type="button" class="ctrl-btn icon mood-btn active" data-mood="day" aria-label="Ban ngày" data-tip="Ban ngày"><svg class="ico" viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.9"/><path d="M8 1.2v1.6M8 13.2v1.6M1.2 8h1.6M13.2 8h1.6M3.2 3.2l1.1 1.1M11.7 11.7l1.1 1.1M3.2 12.8l1.1-1.1M11.7 4.3l1.1-1.1"/></svg></button>
+        <button type="button" class="ctrl-btn icon mood-btn" data-mood="sunset" aria-label="Hoàng hôn" data-tip="Hoàng hôn"><svg class="ico" viewBox="0 0 16 16"><path d="M1.5 12.5h13M4.6 12.5a3.4 3.4 0 0 1 6.8 0M8 3.6v2.2M2.9 6.6l1.4 1.3M13.1 6.6l-1.4 1.3"/></svg></button>
+        <button type="button" class="ctrl-btn icon mood-btn" data-mood="night" aria-label="Ban đêm" data-tip="Ban đêm"><svg class="ico" viewBox="0 0 16 16"><path d="M13.2 9.8A5.7 5.7 0 0 1 6.2 2.8a5.7 5.7 0 1 0 7 7z"/></svg></button>
+      </div>
     </div>
   </footer>
 

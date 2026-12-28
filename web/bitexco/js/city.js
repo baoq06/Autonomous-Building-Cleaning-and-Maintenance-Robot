@@ -181,7 +181,7 @@ function createBuilders(fronts, solid, rand) {
     if (shop) walls(fronts[5], plan, KERB, KERB + 1, { tone: color(0xffffff), shift, sides: [front] });
     const v0 = rand() < 0.5 ? 0 : 0.5;
     walls(fronts[4], plan, KERB + first, top, { tone, v: [v0, v0 + (storeys - first) / STOREYS], shift, sides: [front] });
-    walls(solid, plan, KERB, top, { tone, sides: [1, 3, 2 - front] });
+    walls(solid, plan, KERB, top, { tone: tone.clone().multiplyScalar(0.72), sides: [1, 3, 2 - front] }); // bare walls, weathered
     const kind = rand(), w = x1 - x0;
     if (kind < 0.42) { // corrugated steel, ridge from side to side
       const sheet = pick(SHEETS), mid = (z0 + z1) / 2, peak = top + 0.55, eave = top - 0.02, over = 0.16, slope = Math.hypot(mid - z0, 0.55);
@@ -335,7 +335,7 @@ export function createCityEnvironment() {
       for (let k = 0; k < 3; k++) if (rand() < 0.75) { const x = a + 9 + rand() * (b - a - 18), z = c + 8 + k * 17, s = 5 + rand() * 3; build.mass(x - s, x + s, z - 5, z + 5, 12 + Math.floor(rand() * 24)); }
     } else if (!near) build.lots(a, b, c, d, 27, (r) => 5 + r() ** 2 * 26);
     else if (mx > 24 && mz > 24) build.houses(a, b, c, d, 4);
-    else if (mz > 24) { build.houses(a, b, c + 22, d, 5); build.lots(a, b, c, c + 20, 17, (r) => 4 + r() * 5); }
+    else if (mz > 24) { build.houses(a, b, c + 22, d, 5); build.lots(a, b, c, c + 20, 17, (r) => 3 + r() * 1.6); } // low, in front of the square
     else if (mx > 24) build.lots(a, b, c, d, 19, (r) => 7 + r() * 12);
     else if (mx < -88 || mz < -88) { if (rand() < 0.45) build.houses(a, b, c, d, 6); else build.lots(a, b, c, d, 22, tall); }
     else build.lots(a, b, c, d, 21, tall);

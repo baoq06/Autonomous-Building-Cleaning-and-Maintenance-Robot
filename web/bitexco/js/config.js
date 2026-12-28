@@ -50,12 +50,12 @@ export const FLOOR_MAP = Object.fromEntries(FLOORS.map((f) => [f.id, f]));
 export const MOODS = {
   day: {
     elevation: 40,
-    azimuth: 62,
+    azimuth: -60,
     sky: {
       top: 0x2f73c8, mid: 0x86b7e8, horizon: 0xc6dbee, ground: 0x93a1ae, glow: 0xffedc9, glowPower: 1, disc: 14,
       cloud: 0xffffff, shade: 0xaebccb, clouds: 0.9, stars: 0, street: 0x5d6670, skyline: 0x6f8093,
     },
-    fog: [170, 520],
+    fog: [220, 620],
     sunColor: 0xfff0d8,
     sunIntensity: 3.3,
     hemiSky: 0xbcd9f7,
@@ -79,12 +79,12 @@ export const MOODS = {
   },
   sunset: {
     elevation: 9,
-    azimuth: 24,
+    azimuth: -84, // the west
     sky: {
       top: 0x3b4f8c, mid: 0xc98a86, horizon: 0xffc08a, ground: 0x6d5560, glow: 0xff9b4d, glowPower: 1.5, disc: 9,
       cloud: 0xffc39b, shade: 0x7a5d7c, clouds: 0.95, stars: 0, street: 0x453b42, skyline: 0x4a3c4a,
     },
-    fog: [140, 480],
+    fog: [190, 580],
     sunColor: 0xffa862,
     sunIntensity: 3.2,
     hemiSky: 0xc9a3b4,
@@ -108,12 +108,12 @@ export const MOODS = {
   },
   night: {
     elevation: 46, // the moon
-    azimuth: 60,
+    azimuth: -66,
     sky: {
       top: 0x050b1c, mid: 0x0d1c3a, horizon: 0x2b3c5f, ground: 0x141c2c, glow: 0x9db8e8, glowPower: 0.12, disc: 6,
       cloud: 0x2b3854, shade: 0x0d1526, clouds: 0.55, stars: 0.9, street: 0x2a2520, skyline: 0x1a2233,
     },
-    fog: [120, 460],
+    fog: [170, 540],
     sunColor: 0x9dbcf5,
     sunIntensity: 0.7,
     hemiSky: 0x4465a3,

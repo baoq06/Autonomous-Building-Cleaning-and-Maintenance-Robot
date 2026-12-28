@@ -33,13 +33,14 @@ controls.maxPolarAngle = Math.PI * 0.488;
 controls.minDistance = 12;
 controls.maxDistance = 195;
 
+// From the south-west: the park lies in front of the tower and the river behind it, so nothing tall stands in the way
 const EXT_PRESETS = {
-  "3D":  { pos: [74, 48, 108], target: [8, 30, 0] },
-  "low": { pos: [60, 14, 88],  target: [6, 30, 0] },
-  "top": { pos: [16, 146, 62], target: [6, 8, 0] },
+  "3D":  { pos: [-100, 46, 118], target: [3, 29, 0] },
+  "low": { pos: [-88, 13, 87], target: [3, 32, 0] },
+  "top": { pos: [-52, 142, 68], target: [3, 8, 0] },
 };
 // Interiors are framed between the side panels: `span` is the width that must stay visible, `depth` the height on the
-// screen between the bars above and below, for the view from above
+// screen above the bar, for the view from above
 const INT_PRESETS = {
   "3D":  { pos: [4.5, 25, 34], target: [0, 0, 1.6], span: 36 },
   "low": { pos: [11, 10, 29], target: [0, 0, 1.2], span: 38 },
@@ -85,7 +86,7 @@ function aimSun(direction, box) {
   shadow.normalBias = texel * 1.6;
 }
 const box3 = (x0, y0, z0, x1, y1, z1) => new THREE.Box3(new THREE.Vector3(x0, y0, z0), new THREE.Vector3(x1, y1, z1));
-const SHADOW_CITY = box3(-86, 0, -86, 86, 58, 70);
+const SHADOW_CITY = box3(-88, 0, -66, 86, 58, 90);
 const SHADOW_FLOOR = box3(-15.5, -0.5, -10.5, 15.5, 3.2, 10.5);
 const SHADOW_FLOOR_52 = box3(-15.5, -0.5, -10.5, 28.5, 4.5, 10.5);
 const SHADOW_BASEMENT = box3(-15.5, -2.2, -11.5, 24.5, 5.2, 10.5);
@@ -130,14 +131,24 @@ function fitPreset({ pos, target, span, depth }) {
   let distance = span / (perHeight * Math.max(gap, w * 0.35) / h);
   const at = new THREE.Vector3(...target), offset = new THREE.Vector3(...pos).sub(at);
   if (depth) {
-    const mood = document.querySelector(".mood-bar").getBoundingClientRect();
-    const top = Math.abs(mood.left + mood.width / 2 - w / 2) < 40 ? mood.bottom : 0; // it moves aside in a narrow window
+    const top = 16;
     const bottom = document.querySelector(".bottom-dock").getBoundingClientRect().top;
     distance = Math.max(distance, depth / (perHeight * Math.max(bottom - top, h * 0.35) / h));
-    at.z += (h - top - bottom) / 2 / h * perHeight * distance; // to the middle between the bars
+    at.z += (h - top - bottom) / 2 / h * perHeight * distance; // to the middle of what the bar leaves
   }
   offset.setLength(Math.min(distance, controls.maxDistance));
   return { pos: offset.add(at).toArray(), target: at.toArray() };
+}
+
+// Outside, the tower stands in the middle of the space beside the floor list. The picture is shifted, not the camera, so
+// that turning still goes around the tower.
+function frameView() {
+  const w = window.innerWidth, h = window.innerHeight;
+  if (state.viewMode === "exterior") camera.setViewOffset(w, h, (w - document.querySelector(".right-rail").getBoundingClientRect().left) / 2, 0, w, h);
+  else {
+    camera.aspect = w / h;
+    camera.clearViewOffset();
+  }
 }
 
 function moveCameraTo(presetName = "3D", instant = false) {
@@ -206,7 +217,10 @@ function applyMood(moodKey) {
   bitexco.setMood(m);
   city.setMood(m);
 
-  document.querySelectorAll(".mood-btn").forEach((b) => b.classList.toggle("active", b.dataset.mood === moodKey));
+  document.querySelectorAll(".mood-btn").forEach((b) => {
+    b.classList.toggle("active", b.dataset.mood === moodKey);
+    b.setAttribute("aria-pressed", b.dataset.mood === moodKey);
+  });
 }
 
 // ---- HUD Elements & Dynamic Floor List ----
@@ -220,6 +234,8 @@ const viewSubtitle = document.getElementById("view-subtitle");
 const viewDot = document.getElementById("view-dot");
 const infoTitle = document.getElementById("info-title");
 const infoContent = document.getElementById("info-content");
+const cityInfo = document.getElementById("city-info");
+const help = document.getElementById("help");
 const tooltip = document.getElementById("hover-tooltip");
 const roomLabelsLayer = document.getElementById("room-labels");
 
@@ -264,16 +280,11 @@ for (const layout of LAYOUTS) {
   row.dataset.layout = layout.id;
   row.style.setProperty("--floor-accent", layout.accent);
   row.innerHTML = `
-    <button class="floor-btn" title="${layout.name}">
+    <button class="floor-btn" title="${layout.name}, ${floors.length} tầng">
       <span class="floor-num">${layoutCode(layout)}</span>
-      <span class="floor-meta">
-        <span class="floor-name">${layout.name}</span>
-        <span class="floor-desc">${floors.length} tầng</span>
-      </span>
+      <span class="floor-name">${layout.name}</span>
     </button>
-    <div class="floor-chips" role="group" aria-label="Chọn tầng">
-      ${floors.length > 1 ? floors.map((fl) => `<button data-floor="${fl.id}">${fl.id > 0 ? fl.id : fl.code}</button>`).join("") : ""}
-    </div>
+    <div class="floor-chips" role="group" aria-label="Chọn tầng">${floors.length > 1 ? floors.map((fl) => `<button data-floor="${fl.id}">${fl.id > 0 ? fl.id : fl.code}</button>`).join("") : ""}</div>
   `;
   row.querySelector(".floor-btn").addEventListener("click", () => enterLayout(layout));
   row.querySelectorAll("[data-floor]").forEach((b) => b.addEventListener("click", () => enterFloor(Number(b.dataset.floor))));
@@ -289,7 +300,6 @@ for (const layout of LAYOUTS) {
 function updateHUD() {
   const isExt = state.viewMode === "exterior";
   document.body.dataset.view = state.viewMode;
-  btnExterior.classList.toggle("active", isExt);
   document.querySelectorAll(".layout-row").forEach((row) => {
     row.classList.toggle("active", !isExt && row.dataset.layout === FLOOR_MAP[state.currentFloor].layout.id);
     row.classList.remove("hovered");
@@ -297,32 +307,26 @@ function updateHUD() {
   document.querySelectorAll(".floor-chips [data-floor]").forEach((b) => {
     b.setAttribute("aria-pressed", !isExt && Number(b.dataset.floor) === state.currentFloor);
   });
-  btnLabels.disabled = isExt;
-  btnGrid.disabled = isExt;
-  btnLabels.classList.toggle("active", !isExt && state.showLabels);
-  btnGrid.classList.toggle("active", !isExt && state.showGrid);
+  btnLabels.classList.toggle("active", state.showLabels);
+  btnGrid.classList.toggle("active", state.showGrid);
   btnOrbit.classList.toggle("active", state.autoOrbit);
   btnPause.classList.toggle("active", state.paused);
-  btnPause.textContent = state.paused ? "Chạy cảnh" : "Dừng cảnh";
+  btnPause.dataset.tip = btnPause.ariaLabel = state.paused ? "Chạy cảnh" : "Dừng cảnh";
 
   applyMood(state.mood);
 
   if (isExt) {
-    viewSubtitle.textContent = "Toàn cảnh Quận 1 • Công viên & Đại lộ";
-    viewDot.style.background = "#38bdf8";
-    viewDot.style.boxShadow = "0 0 8px #38bdf8";
+    viewSubtitle.textContent = "68 tầng nổi, 3 tầng hầm";
     tooltip.classList.add("hidden");
     roomLabelsLayer.innerHTML = "";
-    infoTitle.textContent = "THÔNG TIN THÀNH PHỐ";
     refreshExteriorInfo();
   } else {
     const fMeta = FLOOR_MAP[state.currentFloor];
     const fObj = interiors.active;
-    viewSubtitle.textContent = `${fMeta.code} — ${fMeta.name}`;
+    viewSubtitle.textContent = `${fMeta.code}: ${fMeta.name}`;
     viewDot.style.background = fMeta.accent;
-    viewDot.style.boxShadow = `0 0 8px ${fMeta.accent}`;
     tooltip.classList.add("hidden");
-    infoTitle.textContent = `CHI TIẾT ${fMeta.code}`;
+    infoTitle.textContent = `Chi tiết ${fMeta.code}`;
     const s = fObj.stats;
     infoContent.innerHTML = `
       <div class="info-rooms">
@@ -352,21 +356,17 @@ function showTaskCounts(tasks) {
 function refreshExteriorInfo() {
   if (state.viewMode !== "exterior") return;
   const st = city.getTrafficState();
-  if (st.south === shownTraffic && infoContent.querySelector(".info-val.red, .info-val.green, .info-val.yellow")) return;
+  if (st.south === shownTraffic) return;
   shownTraffic = st.south;
-  const tlText = st.south === "green" ? "Đèn Xanh" : st.south === "yellow" ? "Đèn Vàng" : "Đèn Đỏ";
-  infoContent.innerHTML = `
-    <div class="info-row"><span class="info-lbl">Quy mô tháp</span><span class="info-val">68 tầng nổi, 3 tầng hầm</span></div>
-    <div class="info-row"><span class="info-lbl">Sân đỗ trực thăng</span><span class="info-val">Tầng 52 (Helipad)</span></div>
-    <div class="info-row"><span class="info-lbl">Phương tiện</span><span class="info-val">${city.vehicleCount} xe lưu thông</span></div>
+  const tlText = st.south === "green" ? "Đèn xanh" : st.south === "yellow" ? "Đèn vàng" : "Đèn đỏ";
+  cityInfo.innerHTML = `
+    <div class="info-row"><span class="info-lbl">Phương tiện</span><span class="info-val">${city.vehicleCount} xe</span></div>
     <div class="info-row"><span class="info-lbl">Người đi bộ</span><span class="info-val">${city.pedestrianCount} người</span></div>
     <div class="info-row"><span class="info-lbl">Giao lộ chính</span><span class="info-val ${st.south}">${tlText}</span></div>
-    <div class="info-divider"></div>
-    <div class="info-tip">Rê chuột và nhấn trực tiếp lên tầng của tháp Bitexco hoặc nút bên trên để vào xem nội thất.</div>
   `;
 }
 
-let shownTraffic = ""; // the card is only touched when the traffic light changes
+let shownTraffic = ""; // the text is only touched when the traffic light changes
 let roomLabelEls = [];
 function rebuildRoomLabelDOM(fObj) {
   roomLabelsLayer.innerHTML = "";
@@ -388,6 +388,7 @@ function enterExterior(instant = false) {
   pipeline.settle();
   controls.minDistance = 14;
   controls.maxDistance = 195;
+  frameView();
   useView("3D", instant);
   updateHUD();
 }
@@ -411,6 +412,7 @@ function enterFloor(floorId) {
   controls.minDistance = 10;
   controls.maxDistance = 140; // the helipad needs it on a narrow window
   document.body.dataset.view = state.viewMode;
+  frameView();
   if (!sameLayout) {
     state.viewChosen = false;
     useView("3D");
@@ -436,11 +438,6 @@ btnOrbit.addEventListener("click", () => {
   state.autoOrbit = !state.autoOrbit;
   btnOrbit.classList.toggle("active", state.autoOrbit);
 });
-document.getElementById("btn-reset").addEventListener("click", () => {
-  state.autoOrbit = false;
-  useView("3D");
-  updateHUD();
-});
 btnPause.addEventListener("click", () => { state.paused = !state.paused; updateHUD(); });
 btnLabels.addEventListener("click", () => {
   if (state.viewMode !== "interior") return;
@@ -459,6 +456,7 @@ window.addEventListener("keydown", (e) => {
   if (e.target.closest?.("select, input:not([type=range])") || e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.code === "Space" && e.target.closest?.("button")) return;
   const onSlider = e.target.closest?.("input"); // there the arrow keys move the slider
+  if (e.key === "Escape" && help.matches(":popover-open")) return; // the browser closes it
   if (e.key === "Escape" && simulation.cancelPlacing()) return;
   if (e.key === "Escape" || (e.key === "0" && !typed)) enterExterior();
   else if (/^[0-9]$/.test(e.key)) typeFloor(e.key);
@@ -522,8 +520,7 @@ canvas.addEventListener("pointerup", (e) => {
 });
 
 window.addEventListener("resize", () => {
-  camera.aspect = window.innerWidth / window.innerHeight;
-  camera.updateProjectionMatrix();
+  frameView();
   pipeline.resize();
 });
 
