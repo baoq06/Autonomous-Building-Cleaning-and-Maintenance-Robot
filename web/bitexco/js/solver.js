@@ -1,28 +1,17 @@
-// The only file to change when the real algorithms are ready.
+// Asks the server for a route. The search algorithms themselves are written in Python, one file each in src/search.
 //
-// solve(request) gets:
-//   { algorithm: "BFS", limit: 12 | null, start: [r, c], goal: [r, c], grid, options }
+// solve(request) gets, with start and goal two different cells:
+//   { algorithm: "BFS", start: [r, c], goal: [r, c], grid, options }
 //   grid.neighbors(cell, options) -> [["Up", [r, c]], ...] is the actions + result of the problem.
 //   grid.cost(cell) -> step_cost of driving into that cell: 1, or more on rugs, ramps, wet floor...
 //
-// and resolves to:
-//   { steps: [{ node: [r, c], frontier: [[r, c], ...], explored: [[r, c], ...], scores }, ...],
-//     path: [[r, c], ...] from start to goal, or null when there is none,
-//     cost: number or null }
-//   One step = the state of the search right after `node` was expanded.
-//   frontier: the cell that will be taken out next comes first (front of the queue, top of the stack, lowest f...).
-//   scores: optional, { "r,c": { g, h, f }, ... } for the cells of this step. Leave out what the algorithm does not
-//   use, for example { g } for UCS and { h } for GBFS. The panel shows whatever is there.
+// and resolves to { steps, path, cost } as described in src/search/problem.py.
 
-import { keyOf, sameCell } from "./grid.js";
-
-// While true, the panel says that every algorithm shares the same made-up search.
-export const IS_SAMPLE = true;
+import { sameCell } from "./grid.js";
 
 export const ALGORITHM_GROUPS = [
   {
     name: "Uninformed search",
-    ready: true,
     items: [
       ["BFS", "Breadth-First Search"],
       ["DFS", "Depth-First Search"],
@@ -33,7 +22,6 @@ export const ALGORITHM_GROUPS = [
   },
   {
     name: "Informed search",
-    ready: true,
     items: [
       ["GBFS", "Greedy Best-First Search"],
       ["A*", "A* Search"],
@@ -41,39 +29,34 @@ export const ALGORITHM_GROUPS = [
     ],
   },
   // These four do not answer "which way to the goal", so they need their own screens.
-  { name: "Local search", ready: false, items: [["HC", "Hill Climbing"], ["SA", "Simulated Annealing"], ["LBS", "Local Beam Search"]] },
-  { name: "Constraint satisfaction", ready: false, items: [["BT", "Backtracking"], ["FC", "Forward Checking"], ["AC-3", "Arc Consistency"]] },
-  { name: "Complex environment", ready: false, items: [["ANDOR", "AND-OR Search"], ["Belief", "Belief-State Search"]] },
-  { name: "Adversarial search", ready: false, items: [["Minimax", "Minimax"], ["Alpha-Beta", "Alpha-Beta Pruning"], ["Expectimax", "Expectimax"]] },
+  { name: "Local search", items: [["HC", "Hill Climbing"], ["SA", "Simulated Annealing"], ["LBS", "Local Beam Search"]] },
+  { name: "Constraint satisfaction", items: [["BT", "Backtracking"], ["FC", "Forward Checking"], ["AC-3", "Arc Consistency"]] },
+  { name: "Complex environment", items: [["ANDOR", "AND-OR Search"], ["Belief", "Belief-State Search"]] },
+  { name: "Adversarial search", items: [["Minimax", "Minimax"], ["Alpha-Beta", "Alpha-Beta Pruning"], ["Expectimax", "Expectimax"]] },
 ];
 
-export async function solve(request) {
-  return sampleSearch(request);
-}
+// The algorithms in ALGORITHMS of src/search/__init__.py; the panel offers only these
+const READY = new Set(["BFS", "DFS", "UCS"]);
+export const isReady = (algorithm) => READY.has(algorithm);
 
-// Placeholder: spreads out from the start cell by cell so the panel has something to play.
-function sampleSearch({ start, goal, grid, options, limit }) {
-  const parent = new Map([[keyOf(start), null]]);
-  const depth = new Map([[keyOf(start), 0]]);
-  const frontier = [start], explored = [], steps = [];
-  let found = false;
-  while (frontier.length && !found) {
-    const node = frontier.shift();
-    explored.push(node);
-    const d = depth.get(keyOf(node));
-    if (limit === null || d < limit) {
-      for (const [, next] of grid.neighbors(node, options)) {
-        if (parent.has(keyOf(next))) continue;
-        parent.set(keyOf(next), node);
-        depth.set(keyOf(next), d + 1);
-        frontier.push(next);
-        if (sameCell(next, goal)) found = true;
-      }
-    }
-    steps.push({ node, frontier: [...frontier], explored: [...explored] });
+export async function solve({ algorithm, start, goal, grid, options }) {
+  // The start counts even where nobody could drive to
+  const cells = grid.cells.filter((cell) => sameCell(cell, start) || grid.passable(cell, options))
+    .map((cell) => ({ cell, cost: grid.cost(cell), moves: Object.fromEntries(grid.neighbors(cell, options)) }));
+  let response;
+  try {
+    response = await fetch("/api/solve", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ algorithm, start, goal, cells }),
+    });
+  } catch {
+    throw new Error("không kết nối được server, hãy mở lại chay_web.bat");
   }
-  if (!found) return { steps, path: null, cost: null };
-  const path = [];
-  for (let cell = goal; cell; cell = parent.get(keyOf(cell))) path.unshift(cell);
-  return { steps, path, cost: path.slice(1).reduce((sum, cell) => sum + grid.cost(cell), 0) };
+  if (response.status === 404 || response.status === 405) throw new Error("server đang chạy bản cũ, hãy tắt rồi mở lại chay_web.bat");
+  if (!response.ok) {
+    const { detail } = await response.json().catch(() => ({}));
+    throw new Error(typeof detail === "string" ? detail : `server báo lỗi ${response.status}`);
+  }
+  return response.json();
 }

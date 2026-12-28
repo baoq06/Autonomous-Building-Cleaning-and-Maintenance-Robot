@@ -6,7 +6,7 @@ import { cellToPos, keyOf, nearestCell, posToCell, RX, RZ, sameCell } from "./gr
 import { createHandling, jobUnits, STAND_OFF } from "./handling.js";
 import { ROBOT_SPECS } from "./config.js";
 import { createSimView } from "./sim-view.js";
-import { ALGORITHM_GROUPS, IS_SAMPLE, solve } from "./solver.js";
+import { ALGORITHM_GROUPS, isReady, solve } from "./solver.js";
 import { canHandle, groupOf, TASK_GROUPS, TASK_KINDS } from "./tasks.js";
 
 const UNITS_PER_SECOND = 12; // timeline speed at 1x: one search step is one unit
@@ -278,14 +278,14 @@ export function createSimulation({ canvas, camera, onRun, onTasks }) {
     if (!sim.goal || sim.busy) return;
     const algorithm = $("sim-algorithm").value;
     const limit = algorithm === "DLS" ? Math.max(0, Math.round(Number($("sim-limit").value) || 0)) : null;
-    const problem = { algorithm, limit, start: sim.robot.cell, goal: sim.goal, grid: sim.floor.grid, options: options() };
+    const problem = { algorithm, limit, start: sim.robot.cell, goal: sim.goal, grid: sim.floor.grid, options: options() }, { runs } = sim;
     sim.busy = true;
     sayHint();
     renderRunButton();
     try {
       const result = await solve(problem);
-      // the problem may have been changed while waiting for an answer
-      if (!sim.robot || problem.start !== sim.robot.cell || problem.goal !== sim.goal) return;
+      // the problem may have been changed while waiting for an answer, and every change starts a new list of runs
+      if (sim.runs !== runs) return;
       const entry = { ...result, algorithm, limit, name: limit === null ? algorithm : `${algorithm} (limit ${limit})` };
       sim.runs = [...sim.runs.filter((r) => r.name !== entry.name), entry];
       sim.undo = null;
@@ -382,12 +382,13 @@ export function createSimulation({ canvas, camera, onRun, onTasks }) {
 
   // ---- Panel ----
   const algorithmSelect = $("sim-algorithm");
-  for (const { name, ready, items } of ALGORITHM_GROUPS) {
+  for (const { name, items } of ALGORITHM_GROUPS) {
+    const ready = items.some(([id]) => isReady(id)); // otherwise the whole group is marked instead of every line
     algorithmSelect.append(el("optgroup", { label: ready ? name : `${name} (làm sau)`, disabled: !ready },
-      ...items.map(([id, title]) => el("option", { value: id, textContent: id === title ? id : `${id}: ${title}` }))));
+      ...items.map(([id, title]) => el("option", {
+        value: id, textContent: (id === title ? id : `${id}: ${title}`) + (ready && !isReady(id) ? " (làm sau)" : ""), disabled: !isReady(id),
+      }))));
   }
-  $("sim-sample").hidden = !IS_SAMPLE;
-  if (IS_SAMPLE) $("sim-caption").append(" (số liệu mẫu)");
 
   function say(text, isProblem = false) {
     $("sim-message").textContent = text;

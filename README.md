@@ -33,7 +33,9 @@ Bấm đúp vào `xem_model.bat` để xem các model robot và nội thất. C�
 | Đường dẫn | Nội dung |
 |---|---|
 | `src/building.py` | Bản đồ, phòng, đồ vật, thiết bị, robot, nhiệm vụ và các hàm `actions`, `result`, `step_cost` |
-| `server.py` | Server FastAPI, trả dữ liệu tại `/api/building` |
+| `src/search/bfs.py`, `dfs.py`, `ucs.py` | Các thuật toán tìm đường, mỗi thuật toán một file |
+| `src/search/problem.py` | Bài toán tìm đường dùng chung cho các thuật toán và dạng kết quả trả về |
+| `server.py` | Server FastAPI, trả dữ liệu tòa nhà tại `/api/building`, chạy thuật toán tại `/api/solve` |
 | `web/js/building3d.js` | Dựng sàn, tường, cửa, thang máy, cầu thang |
 | `web/js/props.js` | Hình dạng đồ vật |
 | `web/js/robot3d.js` | Hình dạng robot |
@@ -52,7 +54,8 @@ Bấm đúp vào `xem_model.bat` để xem các model robot và nội thất. C�
 | `web/bitexco/js/tasks.js` | Các loại rác, vết bẩn, sự cố: robot nào xử lý, chi phí ô, tự sinh ra ở tầng nào |
 | `web/bitexco/js/mess.js`, `handling.js` | Hình và chuyển động của rác, vết bẩn, sự cố; động tác xử lý của từng robot |
 | `web/bitexco/js/simulation.js` | Khung mô phỏng: chọn robot, giao việc, đặt hoặc gỡ rác, chạy thuật toán, phát lại |
-| `tests/test_building.py` | Kiểm tra bản đồ |
+| `web/bitexco/js/solver.js` | Danh sách thuật toán trên giao diện, gửi đề của tầng cho server giải |
+| `tests/test_building.py`, `tests/test_search.py` | Kiểm tra bản đồ; kiểm tra thuật toán tìm đường |
 
 ## Giao việc cho robot (tòa Bitexco)
 
@@ -66,6 +69,25 @@ Bấm đúp vào `xem_model.bat` để xem các model robot và nội thất. C�
 - Bấm vào một món trên sàn (hoặc chọn trong danh sách) để giao việc cho robot đang chọn.
 - Giao sai loại robot thì robot vẫn tìm đường và đi tới, nhưng không xử lý được.
 - Vết bẩn làm ô tốn chi phí hơn (2 hoặc 3). Sự cố chắn ô, chỉ robot được giao mới tới gần.
+
+## Thuật toán tìm đường (tòa Bitexco)
+
+| Thuật toán | Frontier | Nhận ra đích khi | Đường tìm được |
+|---|---|---|---|
+| BFS | Hàng đợi | Vừa sinh ra ô | Ít ô nhất |
+| DFS | Ngăn xếp, thử theo thứ tự lên, xuống, trái, phải | Lấy ô ra | Không đảm bảo tối ưu |
+| UCS | Hàng đợi ưu tiên theo `g` | Lấy ô ra | Chi phí thấp nhất |
+
+- Chi phí tính theo ô đi vào: sàn thường 1, thảm và vết bẩn nhẹ 2, chỗ đông người, dốc, vũng nước và mảnh chai 3. Hai loại chồng nhau thì lấy số lớn hơn. Không tính ô xuất phát, có tính ô đích.
+- Cột *Đã xét* là số ô đã mở rộng, không kể ô đích.
+- Thêm thuật toán mới: viết file trong `src/search`, ghi vào `ALGORITHMS` ở `src/search/__init__.py`, rồi thêm tên vào `READY` ở `web/bitexco/js/solver.js` để mở khóa trên giao diện.
+- Sửa file Python xong phải tắt và mở lại server thì mới có tác dụng.
+
+Kiểm tra thuật toán:
+
+```powershell
+.venv\Scripts\python -m unittest tests.test_search
+```
 
 ## Chỉnh sửa tòa nhà
 

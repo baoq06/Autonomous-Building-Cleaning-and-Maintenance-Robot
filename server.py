@@ -1,4 +1,4 @@
-"""Server của đồ án: phục vụ trang web 3D và dữ liệu tòa nhà.
+"""Server của đồ án: phục vụ trang web 3D, dữ liệu tòa nhà và các thuật toán tìm đường.
 
 Chạy:  .venv\\Scripts\\python server.py   rồi mở http://localhost:8000
 """
@@ -7,10 +7,12 @@ import os
 from pathlib import Path
 
 import uvicorn
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
 
 from src.building import Building
+from src.search import ALGORITHMS, Problem
 
 # registry của Windows đôi khi khai báo sai kiểu file .js làm trình duyệt không chạy module
 mimetypes.add_type("text/javascript", ".js")
@@ -31,6 +33,31 @@ async def no_cache(request, call_next):
 @app.get("/api/building")
 def get_building():
     return Building().to_dict()
+
+
+class Cell(BaseModel):
+    cell: tuple[int, int]
+    cost: int                          # chi phí đi vào ô
+    moves: dict[str, tuple[int, int]]  # hành động -> ô kế tiếp
+
+
+class SolveRequest(BaseModel):
+    algorithm: str
+    start: tuple[int, int]
+    goal: tuple[int, int]
+    cells: list[Cell]  # các ô robot đứng được, web tính sẵn từ mặt bằng của tầng
+
+
+@app.post("/api/solve")
+def solve(request: SolveRequest):
+    """Tìm đường trên một tầng của tòa Bitexco, kết quả có dạng ghi trong src/search/problem.py."""
+    if request.algorithm not in ALGORITHMS:
+        raise HTTPException(400, "thuật toán này chưa làm")
+    moves = {c.cell: c.moves for c in request.cells}
+    costs = {c.cell: c.cost for c in request.cells}
+    if request.start not in moves or request.start == request.goal:
+        raise HTTPException(400, "ô xuất phát không hợp lệ")
+    return ALGORITHMS[request.algorithm](Problem(request.start, request.goal, moves, costs))
 
 
 app.mount("/", StaticFiles(directory=WEB, html=True), name="web")
