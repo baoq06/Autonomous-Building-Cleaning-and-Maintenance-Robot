@@ -5,6 +5,7 @@ import * as THREE from "three";
 import { floorCode, FLOOR_MAP, FLOORS, ROBOT_SPECS } from "./config.js";
 import { HIP, PERSON_LOOKS } from "../../models/js/crew3d.js";
 import { createFurnisher } from "./furnish.js";
+import { createCarRamps } from "./garage.js";
 import { makeMat, mkFlag, mkPersonIndoor, mkRobot } from "./furniture.js";
 import { CELL_D, CELL_W, cellMiddle, cellShape, cellToPos, flatGeometry, FloorGrid, keyOf, nearestCell, planCell, posToCell, RX, RZ, sameCell, SILL, wallGap } from "./grid.js";
 import { PLANS } from "./layouts.js";
@@ -160,6 +161,8 @@ function buildLayout(layoutId) {
     flag.group.position.set(plan.flag[0], 0, plan.flag[1]);
     group.add(flag.group);
   }
+  const ramps = plan.ramps ? createCarRamps() : null;
+  if (ramps) group.add(ramps.group);
   const grid = new FloorGrid(furnisher.solids, plan.isRestricted);
 
   const sign = createFloorSign();
@@ -315,6 +318,8 @@ function buildLayout(layoutId) {
       const alone = FLOORS.filter((f) => f.layout === meta.layout).length === 1;
       this.id = id;
       sign.set(floorCode(id), meta.accent);
+      ramps?.setFloor(id);
+      this.labels = [...plan.labels, ...(ramps?.labels(id) ?? [])];
 
       const taken = new Set();
       for (const robot of robots) {
@@ -398,6 +403,7 @@ function buildLayout(layoutId) {
       }
       for (const part of furnisher.spinning) part.rotation.y += dt * 6.2; // helicopter rotor
       flag?.wave(time);
+      ramps?.update(dt);
     },
   };
 }

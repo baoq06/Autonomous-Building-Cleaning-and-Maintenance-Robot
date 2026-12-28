@@ -45,6 +45,12 @@ const INT_PRESETS = {
   "low": { pos: [11, 10, 29], target: [0, 0, 1.2], span: 38 },
   "top": { pos: [0, 40, 4.6], target: [0, 0, 0], span: 34, depth: 21.5 },
 };
+// Floors with something beside them on the right: the helipad of T52, the ramps of the basements
+const BASEMENT_PRESETS = {
+  "3D":  { pos: [9.5, 25, 35.5], target: [4.4, 0, 1.2], span: 45 },
+  "low": { pos: [15.4, 11, 29], target: [4.4, 0, 1], span: 46 },
+  "top": { pos: [4.4, 46, 5.2], target: [4.4, 0, -0.4], span: 42.5, depth: 22.5 },
+};
 const INT52_PRESETS = {
   "3D":  { pos: [10, 25, 38], target: [6.6, 0, 1.6], span: 50 },
   "low": { pos: [16, 12, 34], target: [6.6, 0, 1.2], span: 52 },
@@ -82,6 +88,7 @@ const box3 = (x0, y0, z0, x1, y1, z1) => new THREE.Box3(new THREE.Vector3(x0, y0
 const SHADOW_CITY = box3(-86, 0, -86, 86, 58, 70);
 const SHADOW_FLOOR = box3(-15.5, -0.5, -10.5, 15.5, 3.2, 10.5);
 const SHADOW_FLOOR_52 = box3(-15.5, -0.5, -10.5, 28.5, 4.5, 10.5);
+const SHADOW_BASEMENT = box3(-15.5, -2.2, -11.5, 24.5, 5.2, 10.5);
 const ROOM_LIGHT = sunDirection({ elevation: 54, azimuth: 38 }); // from the front right, over the shoulder of the viewer
 
 // ---- Scene Groups ----
@@ -110,7 +117,7 @@ const state = {
 
 function getPresets(viewMode, floorId) {
   if (viewMode === "exterior") return EXT_PRESETS;
-  return floorId === 52 ? INT52_PRESETS : INT_PRESETS;
+  return floorId === 52 ? INT52_PRESETS : floorId < 0 ? BASEMENT_PRESETS : INT_PRESETS;
 }
 
 // Moves an interior preset back until `span` fits in the gap between the two side panels
@@ -180,7 +187,7 @@ function applyMood(moodKey) {
   scene.fog.color.setHex(colors.horizon);
   [scene.fog.near, scene.fog.far] = inside ? [900, 1000] : m.fog;
 
-  if (inside) aimSun(ROOM_LIGHT, state.currentFloor === 52 ? SHADOW_FLOOR_52 : SHADOW_FLOOR);
+  if (inside) aimSun(ROOM_LIGHT, state.currentFloor === 52 ? SHADOW_FLOOR_52 : state.currentFloor < 0 ? SHADOW_BASEMENT : SHADOW_FLOOR);
   else aimSun(sunDirection({ ...m, elevation: Math.max(m.elevation, 14) }), SHADOW_CITY);
   sunLight.shadow.radius = inside ? 2.2 : 1.4;
   sunLight.color.setHex(inside ? room.sunColor : m.sunColor);
@@ -466,6 +473,7 @@ window.addEventListener("keydown", (e) => {
 });
 
 const raycaster = new THREE.Raycaster();
+const hitMeshes = [...bitexco.hitMeshes, ...city.hitMeshes]; // the floors of the tower, and B1 at the way down to the car park
 const pointer = new THREE.Vector2();
 let downPos = { x: 0, y: 0 };
 
@@ -474,7 +482,7 @@ canvas.addEventListener("pointermove", (e) => {
   pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
   pointer.y = -(e.clientY / window.innerHeight) * 2 + 1;
   raycaster.setFromCamera(pointer, camera);
-  const hits = raycaster.intersectObjects(bitexco.hitMeshes, false);
+  const hits = raycaster.intersectObjects(hitMeshes, false);
   if (hits.length > 0) {
     const fl = FLOOR_MAP[hits[0].object.userData.floorId];
     if (fl) {
@@ -509,7 +517,7 @@ canvas.addEventListener("pointerup", (e) => {
   pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
   pointer.y = -(e.clientY / window.innerHeight) * 2 + 1;
   raycaster.setFromCamera(pointer, camera);
-  const hits = raycaster.intersectObjects(bitexco.hitMeshes, false);
+  const hits = raycaster.intersectObjects(hitMeshes, false);
   if (hits.length > 0) enterFloor(hits[0].object.userData.floorId);
 });
 

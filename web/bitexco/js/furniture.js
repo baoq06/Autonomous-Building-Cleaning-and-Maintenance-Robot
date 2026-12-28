@@ -40,7 +40,7 @@ export function model(draw, ...args) {
 
 // The same for a part that moves by itself, in as few meshes as possible. Its shirt keeps its own material.
 const compact = new Map();
-function movingModel(draw, ...args) {
+export function movingModel(draw, ...args) {
   const key = `${draw.name}|${JSON.stringify(args)}`;
   if (!compact.has(key)) compact.set(key, new THREE.Group().add(...mergeParts(partsOf(model(draw, ...args)), new Set([MAT.m3Shirt]))));
   return compact.get(key).clone();
@@ -190,11 +190,17 @@ function areaTexture(kind, w, d, color) {
     ctx.lineWidth = 2;
     ctx.strokeRect(24, 24, W - 48, H - 48);
   } else if (kind === "ramp") {
-    ctx.fillStyle = "#3b4048";
+    // Two lanes that lead to the ramp on the right, cars keep to the right
+    ctx.fillStyle = "#4d5259";
     ctx.fillRect(0, 0, W, H);
-    ctx.strokeStyle = "#facc15";
-    ctx.lineWidth = 9;
-    for (let y = 26; y < H + 30; y += 52) { ctx.beginPath(); ctx.moveTo(W * 0.2, y); ctx.lineTo(W * 0.5, y - 30); ctx.lineTo(W * 0.8, y); ctx.stroke(); }
+    ctx.fillStyle = "#f0bf2c";
+    for (let x = 0; x < W; x += 1.5 * S) ctx.fillRect(x, H / 2 - 2, 0.9 * S, 4);
+    ctx.fillStyle = "#eef0f1";
+    for (let x = 1.1 * S; x < W - S; x += 2.4 * S) for (const [y, s] of [[H * 0.75, 1], [H * 0.25, -1]]) {
+      ctx.beginPath();
+      for (const [a, c] of [[-0.8, 0.09], [0.1, 0.09], [0.1, 0.34], [0.8, 0], [0.1, -0.34], [0.1, -0.09], [-0.8, -0.09]]) ctx.lineTo(x + a * s * S, y + c * S);
+      ctx.fill();
+    }
   } else if (kind === "grate") {
     ctx.fillStyle = "#4b5563";
     ctx.fillRect(0, 0, W, H);

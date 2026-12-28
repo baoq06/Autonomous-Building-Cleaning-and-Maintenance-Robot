@@ -421,11 +421,12 @@ export function createStreetKit() {
       const at = body.instanceMatrix.array;
       return {
         meshes,
-        place(i, x, y, z, turn, size, metres) {
-          const c = Math.cos(turn) * size, s = Math.sin(turn) * size, k = i * 16;
+        // pitch: the front points down on a ramp, up when below 0
+        place(i, x, y, z, turn, size, metres, pitch = 0) {
+          const c = Math.cos(turn) * size, s = Math.sin(turn) * size, cp = Math.cos(pitch), sp = Math.sin(pitch), k = i * 16;
           at[k] = c; at[k + 1] = 0; at[k + 2] = -s; at[k + 3] = 0;
-          at[k + 4] = 0; at[k + 5] = size; at[k + 6] = 0; at[k + 7] = 0;
-          at[k + 8] = s; at[k + 9] = 0; at[k + 10] = c; at[k + 11] = 0;
+          at[k + 4] = s * sp; at[k + 5] = size * cp; at[k + 6] = c * sp; at[k + 7] = 0;
+          at[k + 8] = s * cp; at[k + 9] = -size * sp; at[k + 10] = c * cp; at[k + 11] = 0;
           at[k + 12] = x; at[k + 13] = y; at[k + 14] = z; at[k + 15] = 1;
           travel.array[i] = metres % 1000;
         },

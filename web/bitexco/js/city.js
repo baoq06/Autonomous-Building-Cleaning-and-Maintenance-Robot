@@ -4,6 +4,7 @@
 
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { createGate, createGuests, DRIVEWAY, OPENING } from "./gate.js";
 import { createStreetKit, painted, SIGNAL_LAMPS, STREET, updateWind, VEHICLES } from "./street.js";
 import { BAYS, createCityFront, createGroundTexture, createWaterNormals, GROUND_TILE, seededRandom, STOREYS } from "./textures.js";
 
@@ -83,15 +84,32 @@ function box(mesher, x0, x1, y0, y1, z0, z1, tone) {
   lid(mesher, rectangle(x0, x1, z0, z1), y1, { tone });
 }
 
+// The same with a rectangular hole [x0, x1, z0, z1] in it: the eight pieces around the hole
+function lidAround(mesher, plan, [x0, x1, z0, z1], y, options) {
+  const cut = (shape, axis, limit, keep) => shape.flatMap((p, i) => {
+    const q = shape[(i + 1) % shape.length], a = (p[axis] - limit) * keep, b = (q[axis] - limit) * keep;
+    const crossing = (a < 0) === (b < 0) ? [] : [[0, 1].map((k) => (k === axis ? limit : p[k] + (q[k] - p[k]) * a / (a - b)))];
+    return a < 0 ? crossing : [p, ...crossing];
+  });
+  const columns = [[-Infinity, x0], [x0, x1], [x1, Infinity]], rows = [[-Infinity, z0], [z0, z1], [z1, Infinity]];
+  columns.forEach(([a, b], i) => rows.forEach(([c, d], j) => {
+    if (i === 1 && j === 1) return;
+    let piece = plan;
+    for (const [axis, limit, keep] of [[0, a, 1], [0, b, -1], [1, c, 1], [1, d, -1]]) if (Number.isFinite(limit)) piece = cut(piece, axis, limit, keep);
+    if (piece.length > 2) lid(mesher, piece, y, options);
+  }));
+}
+
 // Pavement, lawn or plaza with a kerb around it
-function terrace(ground, solid, plan, y0, y1, tile, kerb = color(0xb9b6ae)) {
+function terrace(ground, solid, plan, y0, y1, tile, kerb = color(0xb9b6ae), hole = null) {
   const inner = grow(plan, -0.14), at = ([x, z]) => [x, y1, z];
   walls(solid, plan, y0, y1, { tone: kerb });
   for (let i = 0; i < plan.length; i++) {
     const j = (i + 1) % plan.length;
     solid.quad([at(plan[i]), at(plan[j]), at(inner[j]), at(inner[i])], UP, null, kerb);
   }
-  lid(ground, inner, y1, { tile });
+  if (hole) lidAround(ground, inner, hole, y1, { tile });
+  else lid(ground, inner, y1, { tile });
 }
 
 // ---- Buildings ----
@@ -257,7 +275,7 @@ export function createCityEnvironment() {
 
   // ---- 1. Ground, river, bridges ----
   const far = 470;
-  lid(ground.asphalt, rectangle(-far, RIVER[0], -far, far), 0, { tile: GROUND_TILE.asphalt });
+  lidAround(ground.asphalt, rectangle(-far, RIVER[0], -far, far), OPENING, 0, { tile: GROUND_TILE.asphalt }); // open where cars drive down to the car park
   lid(ground.asphalt, rectangle(RIVER[1], far, -far, far), 0, { tile: GROUND_TILE.asphalt });
   const quay = color(0x9a968c);
   solid.quad([[RIVER[0], -3, far], [RIVER[0], -3, -far], [RIVER[0], 0, -far], [RIVER[0], 0, far]], [1, 0, 0], null, quay);
@@ -331,18 +349,22 @@ export function createCityEnvironment() {
 
   // ---- 3. Square in front of the tower ----
   const edge = 24 - HALF, border = color(0x8f9296);
-  terrace(ground.plaza, solid, rounded(-edge, edge, -edge, edge, 2), 0, 0.1, GROUND_TILE.plaza);
+  terrace(ground.plaza, solid, rounded(-edge, edge, -edge, edge, 2), 0, 0.1, GROUND_TILE.plaza, undefined, DRIVEWAY);
+  const gate = createGate();
+  group.add(gate.group, gate.hit);
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
     const [x0, x1] = sx > 0 ? [8.2, 18] : [-18, -8.2], [z0, z1] = sz > 0 ? [10.4, 18] : [-18, -10.4];
     terrace(ground.grass, solid, rounded(x0, x1, z0, z1, 1.6), 0.1, 0.26, GROUND_TILE.grass, border);
     for (let k = 0; k < 12; k++) tree(hedges, x0 + 1.4 + k * (x1 - x0 - 2.8) / 11, sz > 0 ? z0 + 0.5 : z1 - 0.5, 0.95, 0.24);
     for (let k = 0; k < 7; k++) tree(hedges, sx > 0 ? x0 + 0.5 : x1 - 0.5, z0 + 1.5 + k * (z1 - z0 - 3) / 6, 0.95, 0.24);
     for (const [u, v] of [[0.24, 0.62], [0.52, 0.42], [0.8, 0.66]]) tree(shadeTrees, x0 + (x1 - x0) * u, z0 + (z1 - z0) * v, 0.95 + rand() * 0.25, 0.24);
-    benches.push([sx * 11.5, 0.1, sz * 9.7, sz > 0 ? Math.PI : 0, STREET], [sx * 14.6, 0.1, sz * 9.7, sz > 0 ? Math.PI : 0, STREET]);
+    for (const x of [11.5, 14.6]) if (sz > 0 || sx < 0 || x < DRIVEWAY[0]) benches.push([sx * x, 0.1, sz * 9.7, sz > 0 ? Math.PI : 0, STREET]);
     lamps.push([sx * 7.2, 0.1, sz * 13.4, sx * Math.PI / 2, STREET], [sx * 18.9, 0.1, sz * 9.2, -sx * Math.PI / 2, STREET]);
     for (const x of [13, 15.4, 17.8]) {
       terrace(ground.grass, solid, ellipse(sx * x, sz * 5.6, 0.62, 0.62, 18), 0.1, 0.28, GROUND_TILE.grass, border);
-      tree(palms, sx * x, sz * 5.6, 0.92 + rand() * 0.16, 0.26);
+      const size = 0.92 + rand() * 0.16;
+      if (sx > 0 && sz < 0) tree(hedges, x, -5.6, size * 1.5, 0.26); // low, so that the way down to the car park can be seen
+      else tree(palms, sx * x, sz * 5.6, size, 0.26);
     }
     for (const x of [-4.5, 0, 4.5]) if (sx > 0) {
       terrace(ground.grass, solid, ellipse(x, sz * 13.6, 0.62, 0.62, 18), 0.1, 0.28, GROUND_TILE.grass, border);
@@ -480,13 +502,21 @@ export function createCityEnvironment() {
     }
     queues.push({ vertical, dir, line, cars, axis: vertical ? "east" : "south", stops: TRAFFIC.map((x) => dir * x - stop - 0.15).sort((a, b) => a - b), turn: vertical ? (dir > 0 ? 0 : Math.PI) : dir * Math.PI / 2 });
   }
+  // Cars that turn into the car park when they pass it: some that are down there now, and every third motorbike of that lane
+  const beside = queues.find(({ vertical, dir, line }) => vertical && dir === 1 && line === 24 - 2.42);
+  for (const car of beside.cars) car.guest = car.kind === "motorbike" && car.index % 3 === 0;
+  const parked = [["sedan", 0x7a1f24], ["suv", 0xf2f3f4], ["taxi", 0xf4f5f5], ["sedan", 0x24466e], ["suv", 0x2b3038]].map(([kind, hex], i) => (
+    { kind, index: members[kind].push(hex) - 1, s: 0, v: 0, want: 5.2, length: VEHICLES[kind].length * STREET, side: 0, metres: i * 5, size: STREET, guest: true }));
   const fleets = Object.fromEntries(Object.entries(members).map(([kind, colors]) => [kind, kit.fleet(kind, colors)]));
   for (const { meshes } of Object.values(fleets)) group.add(...meshes);
+
+  const guests = createGuests(beside, parked, (car, x, y, z, turn, pitch) => fleets[car.kind].place(car.index, x, y, z, turn, STREET, car.metres, pitch));
 
   // Intelligent driver model: everybody keeps a distance that grows with the speed and brakes early and softly
   const PULL = 2.4, BRAKE = 3.2, HEADWAY = 0.75, GAP = 0.42;
   function drive(dt, state) {
-    for (const { vertical, dir, line, cars, axis, stops, turn } of queues) {
+    for (const queue of queues) {
+      const { vertical, dir, line, cars, axis, stops, turn } = queue;
       const light = state[axis], n = cars.length;
       for (let i = 0; i < n; i++) {
         const car = cars[i], ahead = cars[(i + 1) % n], front = car.s + car.length / 2;
@@ -499,7 +529,8 @@ export function createCityEnvironment() {
           break;
         }
         const wish = GAP + Math.max(0, car.v * HEADWAY + car.v * (car.v - speed) / (2 * Math.sqrt(PULL * BRAKE)));
-        const push = PULL * (1 - (car.v / car.want) ** 4 - (wish / Math.max(gap, 0.02)) ** 2);
+        const want = queue === beside ? Math.min(car.want, guests.limit(car)) : car.want;
+        const push = PULL * (1 - (car.v / want) ** 4 - (wish / Math.max(gap, 0.02)) ** 2);
         car.v = Math.max(0, car.v + Math.max(push, -9) * dt);
       }
       for (const car of cars) {
@@ -510,6 +541,7 @@ export function createCityEnvironment() {
         fleets[car.kind].place(car.index, vertical ? across : along, 0, vertical ? along : across, turn, STREET * Math.max(0.001, edge), car.metres);
       }
     }
+    guests.update(dt);
     for (const fleet of Object.values(fleets)) fleet.upload();
   }
 
@@ -525,14 +557,18 @@ export function createCityEnvironment() {
   const heightAt = (x, z) => (Math.abs(x) < edge && Math.abs(z) < edge ? 0.1 : x < PARK[1] - 2.3 && x > PARK[0] + 2.3 && Math.abs(z) < side - 2.3 ? path + 0.013 : KERB);
   function stroll(dt) {
     people.forEach((p, i) => {
-      p.s += p.dir * p.speed * dt;
-      p.metres += p.speed * dt / STREET;
+      const step = p.speed * dt;
+      p.s += p.dir * step;
       p.loop.at(p.s, here);
       p.loop.at(p.s + p.dir * 0.3, next);
       const dx = next[0] - here[0], dz = next[1] - here[1], L = Math.hypot(dx, dz) || 1; // keeps to the right of the line
       const x = here[0] - dz / L * p.side, z = here[1] + dx / L * p.side;
+      if (guests.mustWait(p, { x, z })) { p.s -= p.dir * step; return; }
+      p.metres += step / STREET;
+      Object.assign(p, { x, z });
       crowd.place(i, x, heightAt(x, z), z, Math.atan2(dx, dz), p.size, p.metres);
     });
+    guests.seePeople(people);
     crowd.upload();
   }
 
@@ -557,6 +593,7 @@ export function createCityEnvironment() {
   const LIT = { red: 0xff4338, yellow: 0xffc01f, green: 0x35e07f }, OFF = { red: 0x32100f, yellow: 0x32280c, green: 0x0e2c1a };
   const city = {
     group,
+    hitMeshes: [gate.hit],
     vehicleCount: Object.values(members).reduce((sum, list) => sum + list.length, 0),
     pedestrianCount: people.length,
     // south: streets running east-west, east: streets running north-south

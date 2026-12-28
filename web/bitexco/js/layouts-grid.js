@@ -46,7 +46,8 @@ const LAYOUTS = {
         for (const side of [-0.5, 0.5]) k.paint([row - 1, col + side], [row + 1, col + side], 0xf8fafc);
       });
     },
-    zones: [{ kind: "ramp", rows: [6, 8], cols: [11, 12], cost: 3 }],
+    zones: [{ kind: "ramp", rows: [5, 7], cols: [12, 13], cost: 3 }], // where cars drive in and out
+    ramps: true, // beside the floor, see garage.js
     rooms: [["Trạm sạc Robot", [1, 2]], ["Khu ô tô", [4, 7]], ["Khu xe máy", [7, 4]], ["Dốc ra vào", [7, 12]]],
     robots: [["quiet_clean", [1, 1]], ["heavy_clean", [1, 2]], ["maint_bot", [1, 3]]],
     people: 2,
@@ -376,9 +377,9 @@ function toPlan(layout, buildCore) {
       branch: (mat, radius, ...points) => f.add([F.mkPipe, mat, radius, points, 0.13], 0, 0), // starts inside a main
     });
 
-    const { floor, shell, zones, staffOnly } = layout;
+    const { floor, shell, zones, staffOnly, ramps } = layout;
     return {
-      sign, floor, shell, zones, staffOnly,
+      sign, floor, shell, zones, staffOnly, ramps,
       labels: [
         { text: "Sảnh thang máy", pos: [-10.2, 2.2, 0.6] },
         ...layout.rooms.map(([text, cell]) => {
