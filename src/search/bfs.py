@@ -28,4 +28,4 @@ def breadth_first_search(problem):
         if found:
             return solution(problem, steps, parent)
 
-    return failure(steps)
+    return failure(problem, steps)

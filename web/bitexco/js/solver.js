@@ -1,7 +1,7 @@
 // Asks the server for a route. The search algorithms themselves are written in Python, one file each in src/search.
 //
 // solve(request) gets, with start and goal two different cells:
-//   { algorithm: "BFS", start: [r, c], goal: [r, c], grid, options }
+//   { algorithm: "BFS", limit: 12 for DLS or null, start: [r, c], goal: [r, c], grid, options }
 //   grid.neighbors(cell, options) -> [["Up", [r, c]], ...] is the actions + result of the problem.
 //   grid.cost(cell) -> step_cost of driving into that cell: 1, or more on rugs, ramps, wet floor...
 //
@@ -36,10 +36,10 @@ export const ALGORITHM_GROUPS = [
 ];
 
 // The algorithms in ALGORITHMS of src/search/__init__.py; the panel offers only these
-const READY = new Set(["BFS", "DFS", "UCS"]);
+const READY = new Set(["BFS", "DFS", "UCS", "DLS", "IDS"]);
 export const isReady = (algorithm) => READY.has(algorithm);
 
-export async function solve({ algorithm, start, goal, grid, options }) {
+export async function solve({ algorithm, limit, start, goal, grid, options }) {
   // The start counts even where nobody could drive to
   const cells = grid.cells.filter((cell) => sameCell(cell, start) || grid.passable(cell, options))
     .map((cell) => ({ cell, cost: grid.cost(cell), moves: Object.fromEntries(grid.neighbors(cell, options)) }));
@@ -48,7 +48,7 @@ export async function solve({ algorithm, start, goal, grid, options }) {
     response = await fetch("/api/solve", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ algorithm, start, goal, cells }),
+      body: JSON.stringify({ algorithm, limit, start, goal, cells }),
     });
   } catch {
     throw new Error("không kết nối được server, hãy mở lại chay_web.bat");

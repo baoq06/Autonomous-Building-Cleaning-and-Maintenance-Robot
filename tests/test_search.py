@@ -1,4 +1,4 @@
-"""Kiểm tra BFS, DFS, UCS.  Chạy:  .venv\\Scripts\\python -m unittest discover tests"""
+"""Kiểm tra BFS, DFS, UCS, DLS, IDS.  Chạy:  .venv\\Scripts\\python -m unittest discover tests"""
 import random
 import sys
 import unittest
@@ -9,7 +9,8 @@ from src.search import ALGORITHMS, Problem  # noqa: E402
 
 ROWS, COLS = 10, 14
 MOVES = {"Up": (-1, 0), "Down": (1, 0), "Left": (0, -1), "Right": (0, 1)}
-NAMES = ["BFS", "DFS", "UCS"]
+NAMES = ["BFS", "DFS", "UCS"]  # mỗi ô chỉ xét một lần
+DLS, IDS = ALGORITHMS["DLS"], ALGORITHMS["IDS"]
 
 
 def make_problem(start, goal, blocked=(), costs=None):
@@ -39,15 +40,25 @@ class TestSearch(unittest.TestCase):
         steps, path = result["steps"], result["path"]
         nodes = [s["node"] for s in steps]
         self.assertEqual(len(nodes), len(set(nodes)), "xét một ô hai lần")
+        for s in steps:
+            self.assertFalse(set(s["frontier"]) & set(s["explored"]), "ô vừa ở frontier vừa ở explored")
+        self.assertEqual(result["examined"], len(steps[-1]["explored"]))
+        self.check_steps(problem, steps, path)
+        self.check_path(problem, result)
+
+    def check_steps(self, problem, steps, path):
         for i, s in enumerate(steps):
             self.assertEqual(len(s["frontier"]), len(set(s["frontier"])), "frontier có ô trùng")
-            self.assertFalse(set(s["frontier"]) & set(s["explored"]), "ô vừa ở frontier vừa ở explored")
             self.assertNotIn(problem.goal, s["explored"])
             if i + 1 < len(steps):
-                self.assertEqual(nodes[i + 1], s["frontier"][0], "ô đầu frontier phải được lấy ra ở bước sau")
+                self.assertEqual(steps[i + 1]["node"], s["frontier"][0], "ô đầu frontier phải được lấy ra ở bước sau")
+        if path is None:
+            self.assertEqual(steps[-1]["frontier"], [], "dừng khi frontier còn ô")
+
+    def check_path(self, problem, result):
+        path = result["path"]
         if path is None:
             self.assertIsNone(result["cost"])
-            self.assertEqual(steps[-1]["frontier"], [], "dừng khi frontier còn ô")
             return
         self.assertEqual((path[0], path[-1]), (problem.initial, problem.goal))
         self.assertEqual(len(path), len(set(path)))
@@ -79,6 +90,54 @@ class TestSearch(unittest.TestCase):
                 self.assertEqual(results["UCS"]["cost"], least)
                 differ += results["UCS"]["cost"] < results["BFS"]["cost"]
         self.assertTrue(min(solved, unsolved, differ) > 20, (solved, unsolved, differ))
+
+    def test_random_limited_problems(self):
+        """DLS tìm thấy khi và chỉ khi limit đủ xa, IDS cho đường ít ô như BFS."""
+        rand = random.Random(11)
+        cells = [(r, c) for r in range(ROWS) for c in range(COLS)]
+        found = cut = closed = again = 0
+        for i in range(80):
+            start, goal = rand.sample(cells, 2)
+            blocked = {c for c in cells if c not in (start, goal) and rand.random() < 0.3}
+            problem = make_problem(start, goal, blocked, {c: 3 for c in cells if rand.random() < 0.2})
+            fewest = cheapest(problem, lambda c: 1)
+            for limit in (0, 3, 8, 15, 140) + ((fewest - 1, fewest) if fewest else ()):
+                with self.subTest(i=i, limit=limit):
+                    result = DLS(problem, limit)
+                    self.check_steps(problem, result["steps"], result["path"])
+                    self.check_path(problem, result)
+                    self.assertEqual(result["path"] is not None, fewest is not None and fewest <= limit)
+                    if result["path"]:
+                        found += 1
+                        self.assertLessEqual(len(result["path"]) - 1, limit)
+                    elif fewest is not None:
+                        cut += 1
+                        self.assertTrue(result["cutoff"], "có đường mà lại kết luận là không có")
+                    elif limit == 140:
+                        self.assertFalse(result["cutoff"], "limit đã quá đủ mà vẫn báo còn ô bị chặn")
+                    nodes = [s["node"] for s in result["steps"]]
+                    again += len(nodes) > len(set(nodes))
+            with self.subTest(i=i):
+                result = IDS(problem)
+                self.check_path(problem, result)
+                self.assertEqual(len(result["path"]) - 1 if result["path"] else None, fewest)
+                limits = sorted({s["limit"] for s in result["steps"]})
+                self.assertEqual(limits, list(range(len(limits))))
+                rounds = [[s for s in result["steps"] if s["limit"] == limit] for limit in limits]
+                for steps in rounds:
+                    self.check_steps(problem, steps, result["path"] if steps is rounds[-1] else None)
+                self.assertEqual(result["examined"], len(result["steps"]) - (result["path"] is not None))
+                closed += fewest is None
+        self.assertTrue(min(found, cut, closed, again) > 10, (found, cut, closed, again))
+
+    def test_dls_comes_back_to_a_cell_by_a_shorter_way(self):
+        """DFS vòng lên trước, tới (1, 1) ở độ sâu 3 là hết limit; đi thẳng thì tới đó ở độ sâu 1 và còn đi tiếp được."""
+        cells = [(0, 0), (0, 1), (1, 0), (1, 1), (1, 2), (1, 3)]
+        problem = make_problem((1, 0), (1, 3), {(r, c) for r in range(ROWS) for c in range(COLS)} - set(cells))
+        result = DLS(problem, 3)
+        self.assertEqual(result["path"], [(1, 0), (1, 1), (1, 2), (1, 3)])
+        self.assertEqual([s["node"] for s in result["steps"]].count((1, 1)), 2)
+        self.assertEqual(result["steps"][0]["scores"]["1,1"], {"d": 1})
 
     def test_ucs_goes_around_two_puddles(self):
         problem = make_problem((4, 3), (4, 7), costs={(4, 4): 3, (4, 5): 3})

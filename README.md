@@ -33,7 +33,7 @@ Bấm đúp vào `xem_model.bat` để xem các model robot và nội thất. C�
 | Đường dẫn | Nội dung |
 |---|---|
 | `src/building.py` | Bản đồ, phòng, đồ vật, thiết bị, robot, nhiệm vụ và các hàm `actions`, `result`, `step_cost` |
-| `src/search/bfs.py`, `dfs.py`, `ucs.py` | Các thuật toán tìm đường, mỗi thuật toán một file |
+| `src/search/bfs.py`, `dfs.py`, `ucs.py`, `dls.py`, `ids.py` | Các thuật toán tìm đường, mỗi thuật toán một file |
 | `src/search/problem.py` | Bài toán tìm đường dùng chung cho các thuật toán và dạng kết quả trả về |
 | `server.py` | Server FastAPI, trả dữ liệu tòa nhà tại `/api/building`, chạy thuật toán tại `/api/solve` |
 | `web/js/building3d.js` | Dựng sàn, tường, cửa, thang máy, cầu thang |
@@ -77,9 +77,13 @@ Bấm đúp vào `xem_model.bat` để xem các model robot và nội thất. C�
 | BFS | Hàng đợi | Vừa sinh ra ô | Ít ô nhất |
 | DFS | Ngăn xếp, thử theo thứ tự lên, xuống, trái, phải | Lấy ô ra | Không đảm bảo tối ưu |
 | UCS | Hàng đợi ưu tiên theo `g` | Lấy ô ra | Chi phí thấp nhất |
+| DLS | Ngăn xếp như DFS, không đi sâu quá `limit` ô | Lấy ô ra | Không đảm bảo tối ưu, có thể không tìm thấy nếu `limit` nhỏ |
+| IDS | Chạy DLS với `limit` 0, 1, 2... | Lấy ô ra | Ít ô nhất |
 
 - Chi phí tính theo ô đi vào: sàn thường 1, thảm và vết bẩn nhẹ 2, chỗ đông người, dốc, vũng nước và mảnh chai 3. Hai loại chồng nhau thì lấy số lớn hơn. Không tính ô xuất phát, có tính ô đích.
-- Cột *Đã xét* là số ô đã mở rộng, không kể ô đích.
+- Cột *Đã xét* là số lượt xét ô, không kể ô đích. DLS và IDS có thể xét lại một ô, IDS cộng dồn mọi vòng.
+- DLS và IDS nhớ độ sâu nhỏ nhất đã xét của từng ô, chỉ xét lại khi tới được ở độ sâu nhỏ hơn. Nếu không xét lại như DFS thì IDS có thể cho đường dài hơn BFS.
+- Phần tìm đường dài hơn 20 giây ở tốc độ 1x (thường là IDS) sẽ được tự phát nhanh hơn.
 - Thêm thuật toán mới: viết file trong `src/search`, ghi vào `ALGORITHMS` ở `src/search/__init__.py`, rồi thêm tên vào `READY` ở `web/bitexco/js/solver.js` để mở khóa trên giao diện.
 - Sửa file Python xong phải tắt và mở lại server thì mới có tác dụng.
 

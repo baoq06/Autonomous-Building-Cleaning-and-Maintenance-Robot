@@ -11,6 +11,7 @@ import { canHandle, groupOf, TASK_GROUPS, TASK_KINDS } from "./tasks.js";
 
 const UNITS_PER_SECOND = 12; // timeline speed at 1x: one search step is one unit
 const MOVE_UNITS = 4;        // driving one cell takes as long as four search steps
+const SEARCH_SECONDS = 20;   // a search that would take longer at 1x is played faster (IDS has many hundreds of steps)
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => {
@@ -19,9 +20,9 @@ const el = (tag, props = {}, ...kids) => {
   return node;
 };
 const cellName = ([r, c]) => `(${r}, ${c})`;
-// "f 12 (g 5, h 7)", or only what the algorithm works with
-function scoreText({ g, h, f } = {}) {
-  const parts = Object.entries({ g, h }).filter(([, value]) => value !== undefined).map(([name, value]) => `${name} ${value}`).join(", ");
+// "f 12 (g 5, h 7)", or only what the algorithm works with; d is the depth
+function scoreText({ d, g, h, f } = {}) {
+  const parts = Object.entries({ d, g, h }).filter(([, value]) => value !== undefined).map(([name, value]) => `${name} ${value}`).join(", ");
   if (f === undefined) return parts;
   return parts ? `f ${f} (${parts})` : `f ${f}`;
 }
@@ -311,8 +312,12 @@ export function createSimulation({ canvas, camera, onRun, onTasks }) {
     robot.group.position.set(x, 0, z);
   }
 
-  // Cell key -> number of the step that expanded it, the latest one if there were several
-  const expandedAt = (index) => new Map(sim.run.steps.slice(0, index + 1).map((step, i) => [keyOf(step.node), i + 1]));
+  // Cell key -> number of the step that expanded it, the latest one if there were several. IDS starts again from the
+  // start with every limit, and so do the numbers.
+  function expandedAt(index) {
+    const { steps } = sim.run, first = steps.findIndex((step) => step.limit === steps[index].limit);
+    return new Map(steps.slice(first, index + 1).map((step, i) => [keyOf(step.node), i + 1]));
+  }
 
   // Position and direction after t cells of the route. The robot pulls away and stops gently and takes corners in a
   // curve; at every whole t up to the last cell it is where the plain route has it, give or take the curve.
@@ -468,7 +473,7 @@ export function createSimulation({ canvas, camera, onRun, onTasks }) {
       const row = el("tr", {}, el("th", { scope: "row" }, replay),
         el("td", { textContent: entry.path ? entry.path.length - 1 : "–" }),
         el("td", { textContent: entry.cost ?? "–" }),
-        el("td", { textContent: entry.steps.at(-1).explored.length }));
+        el("td", { textContent: entry.examined }));
       row.classList.toggle("current", entry === sim.run);
       return row;
     }));
@@ -528,9 +533,9 @@ export function createSimulation({ canvas, camera, onRun, onTasks }) {
       const done = Math.floor((sim.pos - searchLength()) / MOVE_UNITS + 1e-6);
       text = done >= moveCount() ? `${name}: tới nơi, đi ${moveCount()} ô, chi phí ${cost}` : `${name}: robot đi ${done}/${moveCount()} ô`;
     } else if (!path && sim.pos >= end) {
-      text = `${name}: không tìm được đường tới đích`;
+      text = sim.run.cutoff ? `${name}: hết limit mà chưa tới đích, hãy thử limit lớn hơn` : `${name}: không tìm được đường tới đích`;
     } else {
-      text = `${name}: bước ${index + 1}/${steps.length}`;
+      text = `${name}: ${step.limit === undefined ? "" : `limit ${step.limit}, `}bước ${index + 1}/${steps.length}`;
     }
     if ($("sim-status").textContent === text) return;
     $("sim-status").textContent = text;
@@ -625,7 +630,8 @@ export function createSimulation({ canvas, camera, onRun, onTasks }) {
       view.update(dt);
       sim.floor?.showTasks(progress);
       if (!sim.playing) return;
-      sim.pos = Math.min(sim.pos + dt * UNITS_PER_SECOND * sim.speed, timelineEnd());
+      const s = searchLength(), searching = sim.pos < s, hurry = searching ? Math.max(1, s / (SEARCH_SECONDS * UNITS_PER_SECOND)) : 1;
+      sim.pos = Math.min(sim.pos + dt * UNITS_PER_SECOND * sim.speed * hurry, searching ? s : Infinity, timelineEnd());
       if (sim.pos >= timelineEnd()) sim.playing = false;
       draw();
       if (sim.pos > driveEnd()) return; // handling.js turns the robot itself

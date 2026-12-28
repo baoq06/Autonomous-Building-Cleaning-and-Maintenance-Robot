@@ -8,8 +8,9 @@ from pathlib import Path
 
 import uvicorn
 from fastapi import FastAPI, HTTPException
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from src.building import Building
 from src.search import ALGORITHMS, Problem
@@ -43,6 +44,7 @@ class Cell(BaseModel):
 
 class SolveRequest(BaseModel):
     algorithm: str
+    limit: int | None = Field(None, ge=0)  # độ sâu tối đa, chỉ DLS dùng
     start: tuple[int, int]
     goal: tuple[int, int]
     cells: list[Cell]  # các ô robot đứng được, web tính sẵn từ mặt bằng của tầng
@@ -57,7 +59,14 @@ def solve(request: SolveRequest):
     costs = {c.cell: c.cost for c in request.cells}
     if request.start not in moves or request.start == request.goal:
         raise HTTPException(400, "ô xuất phát không hợp lệ")
-    return ALGORITHMS[request.algorithm](Problem(request.start, request.goal, moves, costs))
+    problem = Problem(request.start, request.goal, moves, costs)
+    if request.algorithm == "DLS":
+        if request.limit is None:
+            raise HTTPException(400, "DLS cần có limit")
+        result = ALGORITHMS["DLS"](problem, request.limit)
+    else:
+        result = ALGORITHMS[request.algorithm](problem)
+    return JSONResponse(result)  # trả thẳng, vì để FastAPI tự chuyển đổi thì hàng nghìn bước của IDS rất chậm
 
 
 app.mount("/", StaticFiles(directory=WEB, html=True), name="web")
