@@ -10,7 +10,7 @@ import { block, extrude, outline, pose, sign, span } from "../../models/js/shape
 import { PARTS, ROTOR_AT, SKY } from "../../models/js/sky3d.js";
 import { FLOORS, HELIPAD_Y, TOWER_HEIGHT } from "./config.js";
 import { mkFlag } from "./furniture.js";
-import { createBitexcoFacadeTextures, FACADE_COLUMNS } from "./textures.js";
+import { createBitexcoFacadeTextures, createLedTexture, FACADE_COLUMNS } from "./textures.js";
 
 const AROUND = FACADE_COLUMNS * 2; // steps around the body
 const PAD_SCALE = 0.6;             // of the models of T52, which are in metres
@@ -160,6 +160,33 @@ function createFrame(material) {
   return { mesh, rim: rimTop, low };
 }
 
+// ---- LED board around the body, HCM-UTE runs over it ----
+const BOARD = { y0: 28.1, y1: 33, out: 0.42, rows: 32, copies: 2, speed: 18 }; // copies of the text around the tower, lamps per second
+function createBoard(metal) {
+  const { y0, y1, out, rows, copies, speed } = BOARD, low = contour(y0 / TOWER_HEIGHT, out), high = contour(y1 / TOWER_HEIGHT, out);
+  const along = [0]; // way around the tower, so that all letters are equally wide
+  for (let i = 0; i < AROUND; i++) along.push(along[i] + (low[i].distanceTo(low[i + 1]) + high[i].distanceTo(high[i + 1])) / 2);
+  const columns = Math.round(along[AROUND] / copies / (y1 - y0) * rows), position = [], uv = [], index = [];
+  for (let i = 0; i <= AROUND; i++) {
+    const u = -along[i] / along[AROUND] * copies; // theta runs from right to left for somebody who looks at the tower
+    position.push(...low[i].toArray(), ...high[i].toArray());
+    uv.push(u, 0, u, 1);
+    if (i < AROUND) index.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
+  }
+  const geometry = new THREE.BufferGeometry().setIndex(index);
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(position, 3));
+  geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+  const map = createLedTexture("HCM-UTE", columns, rows), lamps = new THREE.MeshBasicMaterial({ map });
+
+  const strips = new Strips(), housing = new THREE.Color(0x30363d);
+  for (const y of [y0, y1]) addBand(strips, y - 0.16, y + 0.16, out + 0.12, housing);
+  return {
+    group: new THREE.Group().add(new THREE.Mesh(geometry, lamps), strips.build(metal)),
+    setMood(mood) { lamps.color.setScalar(mood.led); },
+    update(time) { map.offset.x = Math.floor(time * speed) % columns / columns; }, // from lamp to lamp
+  };
+}
+
 // ---- The parts around the body ----
 const material = (color, roughness, metalness, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness, metalness, ...extra });
 
@@ -286,6 +313,8 @@ export function createBitexcoTower() {
   group.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(frame.rim.slice(0, -1), true), 160, 0.055, 6, true), rimLight));
   const lobbyLight = material(0xffe2b4, 0.12, 0.2, { emissive: 0xffc67a });
   group.add(createEntrance(lobbyLight));
+  const board = createBoard(metal);
+  group.add(board.group);
   const pad = createLandingPad();
   group.add(pad.group);
 
@@ -354,8 +383,10 @@ export function createBitexcoTower() {
       facade.envMapIntensity = mood.glass;
       rimLight.emissiveIntensity = 0.1 + mood.windowEmissive * 1.5;
       lobbyLight.emissiveIntensity = 0.25 + mood.windowEmissive * 1.1;
+      board.setMood(mood);
     },
     update(time, mood, dt) {
+      board.update(time);
       pad.flag.wave(time);
       pad.rotor.rotation.y += dt * 6.2;
       // Swells and fades instead of switching on and off

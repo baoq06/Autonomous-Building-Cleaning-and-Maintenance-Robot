@@ -58,6 +58,7 @@ export function paintedMaterial({ move = null, ...options }) {
         #else
           vColor = color;
         #endif`);
+    shader.fragmentShader = shader.fragmentShader.replace("#include <emissivemap_fragment>", "totalEmissiveRadiance *= vColor;"); // glows in its own colours
   };
   material.customProgramCacheKey = () => `painted-${move}`;
   return material;
@@ -379,6 +380,14 @@ export function createStreetKit() {
 
   return {
     plain,
+    many: (geometry, spots, material = plain) => many(geometry, material, spots),
+    follow,
+    // Bulbs that belong to other meshes, and the light they throw on the ground: size and z in metres
+    light(leader, bulb, size, z) {
+      const pool = follow(leader, flat(size, size).translate(0, 0.05, z), pools);
+      poolMeshes.push(pool);
+      return [follow(leader, bulb, bulbs), pool];
+    },
     shadeTrees(spots) {
       const crown = leafCrown(new THREE.Vector3(0, 5.5, 0), new THREE.Vector3(2.7, 1.9, 2.7), 92, 0.86, rand);
       return [many(painted(shadeTrunk), plain, spots), many(crown, leaves, spots, { tint: true })];
@@ -390,9 +399,8 @@ export function createStreetKit() {
     benches: (spots) => [many(painted(bench), plain, spots)],
     signals: (spots) => [many(painted(signalPost), plain, spots)],
     lamps(spots) {
-      const posts = many(painted(lampPost), plain, spots), pool = follow(posts, flat(24, 24).translate(0, 0.05, 1.6), pools);
-      poolMeshes.push(pool);
-      return [posts, follow(posts, painted(lampBulb), bulbs), pool];
+      const posts = many(painted(lampPost), plain, spots);
+      return [posts, ...this.light(posts, painted(lampBulb), 24, 1.6)];
     },
     boats: (count) => {
       const mesh = many(painted(boat), plain, Array.from({ length: count }, () => [0, 0, 0]), { tint: true });
@@ -400,10 +408,10 @@ export function createStreetKit() {
       return mesh;
     },
 
-    // Vehicles or people that move: place(i, x, y, z, turn, size, metres travelled)
-    fleet(kind, colors) {
+    // Vehicles or people that move: place(i, x, y, z, turn, size, metres travelled). load draws what a person carries
+    fleet(kind, colors, load = () => {}) {
       const isPerson = kind === "person", spec = VEHICLES[kind];
-      const geometry = painted(isPerson ? person : spec.draw), n = colors.length;
+      const geometry = painted(isPerson ? (b) => { person(b); load(b); } : spec.draw), n = colors.length;
       const travel = new THREE.InstancedBufferAttribute(new Float32Array(n), 1).setUsage(THREE.DynamicDrawUsage);
       geometry.setAttribute("travel", travel);
       const body = new THREE.InstancedMesh(geometry, isPerson ? this.people : this.paint, n);

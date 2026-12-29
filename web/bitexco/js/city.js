@@ -7,6 +7,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { createGate, createGuests, DRIVEWAY, OPENING } from "./gate.js";
 import { createStreetKit, painted, SIGNAL_LAMPS, STREET, updateWind, VEHICLES } from "./street.js";
 import { BAYS, createCityFront, createGroundTexture, createWaterNormals, GROUND_TILE, seededRandom, STOREYS } from "./textures.js";
+import { createVendors, hawkerLoad } from "./vendors.js";
 
 const LINES = [-216, -152, -88, -24, 24, 88, 152, 216]; // middle of the streets, the same in both directions
 const TRAFFIC = [-88, -24, 24, 88]; // the ones with cars
@@ -325,7 +326,7 @@ export function createCityEnvironment() {
       if (promenade) {
         for (let k = z0 + 3; k < z1; k += 8) benches.push([x1 - 0.8, KERB, k, Math.PI / 2, STREET]);
         loops.push(route(rounded(x0 + 1.4, x1 - 1.2, z0 + 1, z1 - 1, 0.4)));
-      } else if (Math.max(Math.abs(mx), Math.abs(mz)) < 70) for (const d of [1.15, 1.65]) loops.push(route(rounded(x0 + d, x1 - d, z0 + d, z1 - d, 1.1)));
+      } else if (Math.max(Math.abs(mx), Math.abs(mz)) < 70) for (const d of centre ? [0.72, 1] : [1.15, 1.65]) loops.push(route(rounded(x0 + d, x1 - d, z0 + d, z1 - d, 1.1)));
     }
     if (centre || park || promenade) continue;
 
@@ -372,6 +373,21 @@ export function createCityEnvironment() {
     }
   }
   loops.push(route(ellipse(0.3, 0, 14.2, 8.4, 60)), route(ellipse(0.3, 0, 14.8, 8.9, 60)));
+  // Street food along the edge of the square, open towards the street, and between the palms in the west
+  const S = 0, E = Math.PI / 2, N = Math.PI, W = -Math.PI / 2, rim = 18.5; // which way the front looks
+  const stalls = { grill: [], fishBalls: [], salad: [], banhMi: [], sugarCane: [], noodles: [], coffee: [], cyclo: [] };
+  for (const [name, x, z, turn] of [
+    ["grill", -16.6, rim, S], ["fishBalls", -15, rim, S], ["salad", -13.4, rim, S], ["noodles", -11.6, rim, S], ["sugarCane", -9.7, rim, S],
+    ["salad", 9.2, rim, S], ["banhMi", 10.8, rim, S], ["coffee", 12.6, rim, S], ["fishBalls", 14.6, rim, S], ["grill", 16.4, rim, S],
+    ["coffee", -rim, 16.2, W], ["banhMi", -rim, 14.2, W], ["grill", -rim, 12.2, W],
+    ["noodles", -17, 2.9, W], ["sugarCane", -17, 0.9, W], ["fishBalls", -17, -0.8, W], ["coffee", -17, -2.8, W],
+    ["salad", -rim, -11.6, W], ["noodles", -rim, -13.6, W], ["grill", -rim, -15.8, W],
+    ["coffee", -15.6, -rim, N], ["fishBalls", -13.4, -rim, N], ["banhMi", -11.6, -rim, N], ["sugarCane", 10, -rim, N], ["noodles", 12, -rim, N], ["grill", 14.2, -rim, N],
+    ["banhMi", rim, 11.8, E], ["salad", rim, 13.6, E], ["coffee", rim, 15.6, E], ["sugarCane", 17, 1.2, E], ["grill", 17, -0.8, E],
+    ["cyclo", -8.6, 19, 0.5], ["cyclo", 7.9, 19, -0.5], ["cyclo", -18.6, 7.4, -1.1], ["cyclo", -18.6, 8.2, -1.1],
+  ]) stalls[name].push([x, 0.1, z, turn]);
+  const vendors = createVendors(kit, stalls);
+  group.add(vendors.group);
 
   // ---- 4. Park with the fountain ----
   const PARK = [-85 + 0.3, -27.3], FX = -56, side = 24 - HALF;
@@ -552,24 +568,33 @@ export function createCityEnvironment() {
     return { loop, s: rand() * loop.length, dir: rand() < 0.5 ? -1 : 1, speed: (1.15 + rand() * 0.45) * STREET, size: STREET * (0.92 + rand() * 0.14), metres: rand() * 20, side: 0.1 + rand() * 0.16 };
   });
   const crowd = kit.fleet("person", people.map(() => SHIRTS[Math.floor(rand() * SHIRTS.length)]));
-  group.add(...crowd.meshes);
+  people.forEach((p, i) => { p.fleet = crowd; p.index = i; });
+  // Hawkers with a shoulder pole, around the square and in the park
+  const HAWKERS = [0x8c5a7a, 0x4f7f6a, 0xb0664a, 0x5a6f9a, 0x9a8a4a, 0x7a4a4a], hawkers = kit.fleet("person", HAWKERS, hawkerLoad);
+  const ways = [route(rounded(-edge + 0.86, edge - 0.86, -edge + 0.86, edge - 0.86, 1.1)), route(ellipse(0.3, 0, 14.5, 8.65, 60)), route(ellipse(FX, 0, 5.2, 5.2, 48))];
+  HAWKERS.forEach((_, index) => {
+    const loop = ways[index % ways.length];
+    people.push({ loop, s: (index + 0.4) / HAWKERS.length * loop.length, dir: index % 2 ? -1 : 1, speed: 0.95 * STREET, size: STREET * 0.94, metres: index * 3, side: 0.2, fleet: hawkers, index });
+  });
+  group.add(...crowd.meshes, ...hawkers.meshes);
   const here = [0, 0], next = [0, 0];
   const heightAt = (x, z) => (Math.abs(x) < edge && Math.abs(z) < edge ? 0.1 : x < PARK[1] - 2.3 && x > PARK[0] + 2.3 && Math.abs(z) < side - 2.3 ? path + 0.013 : KERB);
   function stroll(dt) {
-    people.forEach((p, i) => {
+    for (const p of people) {
       const step = p.speed * dt;
       p.s += p.dir * step;
       p.loop.at(p.s, here);
       p.loop.at(p.s + p.dir * 0.3, next);
       const dx = next[0] - here[0], dz = next[1] - here[1], L = Math.hypot(dx, dz) || 1; // keeps to the right of the line
       const x = here[0] - dz / L * p.side, z = here[1] + dx / L * p.side;
-      if (guests.mustWait(p, { x, z })) { p.s -= p.dir * step; return; }
+      if (guests.mustWait(p, { x, z })) { p.s -= p.dir * step; continue; }
       p.metres += step / STREET;
       Object.assign(p, { x, z });
-      crowd.place(i, x, heightAt(x, z), z, Math.atan2(dx, dz), p.size, p.metres);
-    });
+      p.fleet.place(p.index, x, heightAt(x, z), z, Math.atan2(dx, dz), p.size, p.metres);
+    }
     guests.seePeople(people);
     crowd.upload();
+    hawkers.upload();
   }
 
   const boats = kit.boats(4), afloat = [[106, 1, 0xf4f4f2], [116, -1, 0x2f6fa8], [127, 1, 0xa8372f], [137, -1, 0xf4f4f2]].map(([x, dir, hex], i) => ({ x, dir, z: -240 + i * 130, hex }));
@@ -606,6 +631,7 @@ export function createCityEnvironment() {
     setMood(mood) {
       fronted.forEach((material, style) => { material.emissiveIntensity = mood.cityEmissive * (style === 5 ? 1.1 : 0.8); });
       kit.setMood(mood);
+      vendors.setMood(mood);
     },
     update(dt, time) {
       timer = (timer + dt) % 21.0;
@@ -618,6 +644,7 @@ export function createCityEnvironment() {
       stroll(dt);
       sail(dt, time);
       updateWind(time);
+      vendors.update(time);
       clock.value = time;
       ripples.offset.set(time * 0.006, time * 0.011);
     },

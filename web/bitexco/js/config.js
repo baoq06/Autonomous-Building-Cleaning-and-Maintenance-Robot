@@ -72,9 +72,10 @@ export const MOODS = {
     lampIntensity: 0.0,
     headlightIntensity: 0.0,
     beaconBoost: 1.1,
+    led: 2.2,
     interior: {
       room: { top: 0x3f6f9f, mid: 0x7295b5, horizon: 0x7f9bb6, ground: 0x263a50, glow: 0x000000 },
-      exposure: 0.84, sunColor: 0xfff1de, sun: 2.6, fill: 0.5, reflections: 0.6, lamp: 2.0,
+      exposure: 0.84, sunColor: 0xfff1de, sun: 1.6, fill: 0.36, reflections: 0.55, lamp: 2.0, ceilingColor: 0xfff3e2, ceiling: 1.5,
     },
   },
   sunset: {
@@ -101,9 +102,10 @@ export const MOODS = {
     lampIntensity: 1.25,
     headlightIntensity: 1.05,
     beaconBoost: 1.8,
+    led: 2.0,
     interior: {
       room: { top: 0x4a4a78, mid: 0xb07f86, horizon: 0xe0a988, ground: 0x2c2533, glow: 0x000000 },
-      exposure: 0.9, sunColor: 0xffc593, sun: 2.5, fill: 0.42, reflections: 0.46, lamp: 5.0,
+      exposure: 0.9, sunColor: 0xffc593, sun: 1.7, fill: 0.3, reflections: 0.42, lamp: 5.0, ceilingColor: 0xffe3c2, ceiling: 1.4,
     },
   },
   night: {
@@ -130,9 +132,10 @@ export const MOODS = {
     lampIntensity: 2.4,
     headlightIntensity: 1.9,
     beaconBoost: 2.8,
+    led: 2.0,
     interior: {
       room: { top: 0x060c1c, mid: 0x0f1d38, horizon: 0x223353, ground: 0x0a101c, glow: 0x000000 },
-      exposure: 0.9, sunColor: 0xffe7c8, sun: 1.9, fill: 0.34, reflections: 0.42, lamp: 8.0,
+      exposure: 0.9, sunColor: 0xffe7c8, sun: 0.8, fill: 0.24, reflections: 0.36, lamp: 7.0, ceilingColor: 0xffe6c6, ceiling: 2.0,
     },
   },
 };

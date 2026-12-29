@@ -5,13 +5,15 @@ import * as THREE from "three";
 import { floorCode, FLOOR_MAP, FLOORS, ROBOT_SPECS } from "./config.js";
 import { HIP, PERSON_LOOKS } from "../../models/js/crew3d.js";
 import { createFurnisher } from "./furnish.js";
+import { floorMaterial, lampGlow, shadeWith } from "./floors.js";
 import { createCarRamps } from "./garage.js";
 import { makeMat, mkFlag, mkPersonIndoor, mkRobot } from "./furniture.js";
 import { CELL_D, CELL_W, cellMiddle, cellShape, cellToPos, flatGeometry, FloorGrid, keyOf, nearestCell, planCell, posToCell, RX, RZ, sameCell, SILL, wallGap } from "./grid.js";
 import { PLANS } from "./layouts.js";
 import { placeTask } from "./mess.js";
+import { bakeShade } from "./shade.js";
 import { canHandle, rollKinds, TASK_KINDS } from "./tasks.js";
-import { createFloorSign, createInteriorFloorTextures } from "./textures.js";
+import { createFloorSign } from "./textures.js";
 
 const WALL_HEIGHT = 3.2;
 const LIDAR_RING = 0.78; // outer radius of the ring that mkRobot draws
@@ -32,15 +34,7 @@ function addShell(group, plan) {
   slab.position.y = -0.08;
   slab.castShadow = slab.receiveShadow = true;
 
-  const tex = createInteriorFloorTextures(plan.floor);
-  const topGeometry = new THREE.ShapeGeometry(shape, 64).rotateX(-Math.PI / 2);
-  const uv = topGeometry.attributes.uv, pos = topGeometry.attributes.position;
-  for (let i = 0; i < pos.count; i++) uv.setXY(i, pos.getX(i) / (RX * 2) + 0.5, pos.getZ(i) / (RZ * 2) + 0.5);
-  const top = new THREE.Mesh(topGeometry, new THREE.MeshStandardMaterial({
-    map: tex.map, roughnessMap: tex.roughnessMap, bumpMap: tex.bumpMap, bumpScale: 0.03,
-    roughness: { marble: 0.34, marble_inlay: 0.32, terrazzo: 0.42, carpet: 0.9, concrete: 0.85 }[plan.floor] ?? 0.52,
-    metalness: plan.floor === "marble" ? 0.12 : 0.06,
-  }));
+  const top = new THREE.Mesh(new THREE.ShapeGeometry(shape, 64).rotateX(-Math.PI / 2), floorMaterial(plan.floor));
   top.position.y = 0.006;
   top.receiveShadow = true;
   group.add(slab, top);
@@ -154,7 +148,7 @@ function buildLayout(layoutId) {
   const group = new THREE.Group();
   const furnisher = createFurnisher(group);
   const plan = PLANS[layoutId](furnisher);
-  furnisher.build();
+  const furniture = furnisher.build();
   addShell(group, plan);
   const flag = plan.flag ? mkFlag() : null;
   if (flag) {
@@ -304,6 +298,12 @@ function buildLayout(layoutId) {
       tasks = next;
       refreshCosts();
     },
+    // The soft shadow of the furniture on everything that lies on the floor
+    bake(renderer) {
+      const shade = bakeShade(renderer, furniture);
+      group.traverse(({ material }) => { if (material) shadeWith(material, shade); });
+    },
+
     newTask: (kind, cell) => ({ id: nextTaskId++, kind, cell }),
     randomTasks: () => dealTasks(Math.random),
 
@@ -419,7 +419,11 @@ export function createInteriorManager() {
   return {
     root,
     active: null,
-    setLamp(power) { lamp.intensity = power; },
+    // power: of the warm light in front. ceiling: of the lamps in the ceiling
+    setLamp(power, color, ceiling) {
+      lamp.intensity = power;
+      lampGlow.value.setHex(color).multiplyScalar(ceiling);
+    },
     open(floorId) {
       const { id } = FLOOR_MAP[floorId].layout;
       if (!built[id]) root.add((built[id] = buildLayout(id)).group);

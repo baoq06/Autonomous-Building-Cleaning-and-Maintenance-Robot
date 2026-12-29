@@ -40,7 +40,7 @@ export function modelUsage() {
       box() {},
       wall() {},
       rug: () => ({ rotation: {} }),
-      texture: () => null,
+      hazardTexture: () => null,
     });
     // What interiors.js adds to the furniture
     for (const { type } of plan.robots) tally(`mkRobot:${type}`, [type]);

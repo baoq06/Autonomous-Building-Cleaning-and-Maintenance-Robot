@@ -8,6 +8,7 @@ import { FLOORS, FLOOR_MAP, LAYOUTS, layoutCode, MOODS } from "./config.js";
 import { createBitexcoTower } from "./bitexco.js";
 import { createCityEnvironment } from "./city.js";
 import { createInteriorManager } from "./interiors.js";
+import { loadPhotos } from "./photos.js";
 import { createPipeline } from "./pipeline.js";
 import { createSimulation } from "./simulation.js";
 import { createSky, sunDirection } from "./sky.js";
@@ -213,7 +214,7 @@ function applyMood(moodKey) {
   bloom.radius = m.bloomRadius;
   pipeline.setOcclusion(inside ? 0.75 : 2.6, inside ? 1.5 : 1.25);
 
-  interiors.setLamp(room.lamp);
+  interiors.setLamp(room.lamp, room.ceilingColor, room.ceiling);
   bitexco.setMood(m);
   city.setMood(m);
 
@@ -638,11 +639,14 @@ async function launch() {
   const progress = async (k, message) => { bar.style.transform = `scaleX(${k})`; text.textContent = message; await pause(); };
 
   pipeline.resize();
+  const photos = loadPhotos();
   await progress(0.04, "Đang dựng tòa tháp và thành phố");
   for (const key of Object.keys(MOODS)) sky.outdoor(key, MOODS[key]);
   moveCameraTo("3D", true);
   applyMood("day");
   drawOnce();
+  await progress(0.08, "Đang tải ảnh vật liệu");
+  await photos;
   exteriorGroup.visible = false;
   state.viewMode = "interior";
   for (const [i, layout] of LAYOUTS.entries()) {
@@ -650,6 +654,7 @@ async function launch() {
     const floor = floorsOf(layout)[0];
     state.currentFloor = floor.id;
     interiors.open(floor.id);
+    interiors.active.bake(renderer);
     if (!i) applyMood("day");
     interiors.active.group.traverse((o) => { o.userData.culled = o.frustumCulled; o.frustumCulled = false; });
     drawOnce();

@@ -7,23 +7,24 @@ import { Batch } from "../../js/batch.js";
 import { FURNITURE } from "../../models/js/furniture3d.js";
 import { OFFICE } from "../../models/js/office3d.js";
 import { PARTS, SKY } from "../../models/js/sky3d.js";
+import { layOnFloor } from "./floors.js";
 import { collectSolids, RX, RZ } from "./grid.js";
 import { mergeParts, partsOf } from "./merge.js";
-import { createInteriorFloorTextures } from "./textures.js";
+import { createHazardTexture } from "./textures.js";
 
 const MODELS = { ...FURNITURE, ...OFFICE, ...SKY, ...PARTS };
 
 // Heights a robot can bump into, same limits as collectSolids in grid.js
 const LOW = 0.12, HIGH = 1.3;
 
-const INSTANCED_FROM = 120000; // vertices of all pieces of one kind and material together
+const INSTANCED_FROM = 120000; // vertices of all pieces of one kind together
 
 // Kinds whose obstacle is not simply their outline: [x0, x1, z0, z1]
 const FOOTPRINTS = {
   charging_dock: [-0.42, 0.42, -0.78, -0.64], // the pad is meant to be driven onto, only the tower is in the way
 };
 
-const prototypes = new Map(), patterns = new Map();
+const prototypes = new Map();
 
 function prototype(kind) {
   if (!prototypes.has(kind)) {
@@ -81,12 +82,7 @@ export function createFurnisher(group) {
     solids,
     spinning,
     leds,
-
-    // Pattern of the floor textures (textures.js) for use in a rug material
-    texture(kind) {
-      if (!patterns.has(kind)) patterns.set(kind, createInteriorFloorTextures(kind).map);
-      return patterns.get(kind);
-    },
+    hazardTexture: createHazardTexture,
 
     // A moving part, turning about its own vertical axis
     spin(part, x, y, z) {
@@ -148,31 +144,38 @@ export function createFurnisher(group) {
     // Flat finish on the floor: carpet, mat, painted zone. `shape` overrides the rectangle.
     rug(x, z, width, depth, material, { y = 0.014, shape = null } = {}) {
       const geometry = shape ? new THREE.ShapeGeometry(shape, 32) : rugGeometry(x, z, width, depth);
-      const mesh = new THREE.Mesh(geometry.rotateX(-Math.PI / 2), material);
+      const mesh = new THREE.Mesh(geometry.rotateX(-Math.PI / 2), material.userData.shade ? material : layOnFloor(material));
       mesh.position.set(x, y, z);
       mesh.receiveShadow = true;
       group.add(mesh);
       return mesh;
     },
 
-    // Call once, after everything has been placed
+    // Call once, after everything has been placed. Returns the meshes that stand still on this floor.
     build() {
-      const parts = partsOf(built.build());
+      const parts = partsOf(built.build()), meshes = [];
       for (const [kind, matrices] of placed) {
-        for (const { geometry, material, castShadow, receiveShadow } of prototype(kind).meshes) {
-          if (matrices.length < 4 || geometry.attributes.position.count * matrices.length < INSTANCED_FROM) {
+        const own = prototype(kind).meshes, corners = own.reduce((sum, { geometry }) => sum + geometry.attributes.position.count, 0);
+        if (matrices.length < 4 || corners * matrices.length < INSTANCED_FROM) {
+          for (const { geometry, material, castShadow, receiveShadow } of own) {
             for (const matrix of matrices) parts.push({ geometry, material, matrix, castShadow, receiveShadow });
-            continue;
           }
+          continue;
+        }
+        const here = new THREE.Matrix4(); // the pieces of one model are merged first
+        for (const { geometry, material, castShadow, receiveShadow } of mergeParts(own.map((mesh) => ({
+          geometry: mesh.geometry, material: mesh.material, matrix: here, castShadow: mesh.castShadow, receiveShadow: mesh.receiveShadow,
+        })), { photos: true })) {
           const mesh = new THREE.InstancedMesh(geometry, material, matrices.length);
           matrices.forEach((matrix, i) => mesh.setMatrixAt(i, matrix));
-          Object.assign(mesh, { castShadow, receiveShadow });
-          group.add(mesh);
+          meshes.push(Object.assign(mesh, { castShadow, receiveShadow }));
         }
       }
       solids.push(...collectSolids(drawn));
       for (const object of drawn) parts.push(...partsOf(object));
-      group.add(...mergeParts(parts, new Set(leds.map(({ mat }) => mat))));
+      meshes.push(...mergeParts(parts, { keep: new Set(leds.map(({ mat }) => mat)), photos: true }));
+      group.add(...meshes);
+      return meshes;
     },
   };
   return furnisher;

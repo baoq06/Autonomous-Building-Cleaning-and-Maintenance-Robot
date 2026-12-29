@@ -12,6 +12,7 @@ import { FLAG_AT, flag_pole, HIP, person_arm, person_body, person_leg, ROBOT_PAR
 import { TOWN } from "../../models/js/town3d.js";
 import { WORK } from "../../models/js/work3d.js";
 import { ROBOT_SPECS } from "./config.js";
+import { layOnFloor } from "./floors.js";
 import { flatGeometry, insideWall, PLAN_H, PLAN_W, planToPos } from "./grid.js";
 import { mergeParts, partsOf } from "./merge.js";
 import { createVietnamFlagTexture } from "./textures.js";
@@ -42,7 +43,7 @@ export function model(draw, ...args) {
 const compact = new Map();
 export function movingModel(draw, ...args) {
   const key = `${draw.name}|${JSON.stringify(args)}`;
-  if (!compact.has(key)) compact.set(key, new THREE.Group().add(...mergeParts(partsOf(model(draw, ...args)), new Set([MAT.m3Shirt]))));
+  if (!compact.has(key)) compact.set(key, new THREE.Group().add(...mergeParts(partsOf(model(draw, ...args)), { keep: new Set([MAT.m3Shirt]) })));
   return compact.get(key).clone();
 }
 
@@ -171,7 +172,8 @@ export function mkFlag() {
 
 // ---- Painted areas and plain blocks ----
 
-function areaTexture(kind, w, d, color) {
+const RUG_TONE = 0.604; // brightness of the plain part of a rug, which leaves room for its brighter border
+function areaTexture(kind, w, d) {
   const canvas = document.createElement("canvas");
   const S = 40; // pixels per unit
   canvas.width = Math.round(w * S);
@@ -182,9 +184,9 @@ function areaTexture(kind, w, d, color) {
     for (let i = -H; i < W + H; i += step) { ctx.beginPath(); ctx.moveTo(i, H); ctx.lineTo(i + H, 0); ctx.stroke(); }
   };
   if (kind === "rug") {
-    ctx.fillStyle = `#${color.toString(16).padStart(6, "0")}`;
+    ctx.fillStyle = "#cccccc";
     ctx.fillRect(0, 0, W, H);
-    ctx.strokeStyle = "rgba(255, 240, 215, 0.55)";
+    ctx.strokeStyle = "#fffaf0";
     ctx.lineWidth = 5;
     ctx.strokeRect(14, 14, W - 28, H - 28);
     ctx.lineWidth = 2;
@@ -230,9 +232,9 @@ export function mkArea({ kind, rows, cols, color }) {
   const [x0, z0] = planToPos([top, left]), [x1, z1] = planToPos([bottom, right]), w = x1 - x0 - 0.12, d = z1 - z0 - 0.12;
   const geometry = flatGeometry(insideWall((x0 + x1) / 2, (z0 + z1) / 2, w, d)).translate(0, 0.018, 0), { position, uv } = geometry.attributes;
   for (let i = 0; i < uv.count; i++) uv.setXY(i, (position.getX(i) - x0 - 0.06) / w, (z1 - 0.06 - position.getZ(i)) / d);
-  const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({
-    map: areaTexture(kind, w, d, color), roughness: kind === "rug" ? 0.95 : 0.6, transparent: kind === "hazard", depthWrite: kind !== "hazard",
-  }));
+  const material = new THREE.MeshStandardMaterial({ map: areaTexture(kind, w, d), roughness: 0.6, transparent: kind === "hazard", depthWrite: kind !== "hazard" });
+  if (kind === "rug") layOnFloor(material, "rug", new THREE.Color(color).multiplyScalar(1 / RUG_TONE));
+  const mesh = new THREE.Mesh(geometry, kind === "rug" ? material : layOnFloor(material));
   mesh.receiveShadow = true;
   return new THREE.Group().add(mesh);
 }

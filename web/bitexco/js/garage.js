@@ -163,7 +163,7 @@ export function createCarRamps() {
   const finish = (to, draw, ...others) => {
     const b = new Batch();
     draw(b);
-    to.add(...mergeParts(partsOf(b.build())), ...others);
+    to.add(...mergeParts(partsOf(b.build()), { photos: true }), ...others);
   };
   const edgeOfFloor = (z) => RX * Math.sqrt(1 - (z / RZ) ** 2);
 

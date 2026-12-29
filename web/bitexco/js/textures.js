@@ -1,4 +1,4 @@
-// Every texture of the page is drawn here on canvases, nothing is downloaded.
+// The textures that are drawn on canvases. Photos of materials are in photos.js.
 // The ones of the city are drawn to scale: one storey, like one unit of the scene, is a fixed number of pixels.
 
 import * as THREE from "three";
@@ -12,7 +12,7 @@ export function seededRandom(seed) {
 }
 
 // scale > 1 gives a sharper picture from the same drawing
-function makeCanvas(w, h, scale = 1) {
+export function makeCanvas(w, h, scale = 1) {
   const c = document.createElement("canvas");
   c.width = w * scale;
   c.height = h * scale;
@@ -21,7 +21,7 @@ function makeCanvas(w, h, scale = 1) {
   return [c, ctx];
 }
 
-function finalizeTexture(canvas, { repeatX = 1, repeatY = 1, srgb = true, wrap = THREE.RepeatWrapping, anisotropy = 16 } = {}) {
+export function finalizeTexture(canvas, { repeatX = 1, repeatY = 1, srgb = true, wrap = THREE.RepeatWrapping, anisotropy = 16 } = {}) {
   const tex = new THREE.CanvasTexture(canvas);
   tex.wrapS = wrap;
   tex.wrapT = wrap;
@@ -286,6 +286,26 @@ export function createGroundTexture(kind) {
   return finalizeTexture(c);
 }
 
+// Text on a board of round lamps, `columns` x `rows` of them. It repeats sideways without a seam.
+export function createLedTexture(text, columns, rows, { cell = 12, tall = 0.6, wide = 0.72, on = "#ff0d05", off = "#1b0f10" } = {}) {
+  const [, small] = makeCanvas(columns, rows), [c, ctx] = makeCanvas(columns * cell, rows * cell);
+  const size = rows * tall / 0.716; // capitals of Arial are 0.716 of the size of the font
+  small.font = `900 ${size}px Arial, Helvetica, sans-serif`;
+  small.textAlign = "center";
+  small.setTransform(columns * wide / small.measureText(text).width, 0, 0, 1, columns / 2, rows * (1 + tall) / 2);
+  small.fillText(text, 0, 0);
+  const { data } = small.getImageData(0, 0, columns, rows);
+  ctx.fillStyle = "#060607";
+  ctx.fillRect(0, 0, c.width, c.height);
+  for (let y = 0; y < rows; y++) for (let x = 0; x < columns; x++) {
+    ctx.fillStyle = data[(y * columns + x) * 4 + 3] > 120 ? on : off;
+    ctx.beginPath();
+    ctx.arc((x + 0.5) * cell, (y + 0.5) * cell, cell * 0.43, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  return finalizeTexture(c);
+}
+
 // Ripples of the river as a normal map that repeats without a seam
 export function createWaterNormals() {
   const S = 256, waves = [], rand = seededRandom(31), data = new Uint8Array(S * S * 4);
@@ -375,193 +395,17 @@ export function createFloorSign() {
   };
 }
 
-export function createInteriorFloorTextures(kind = "marble") {
-  const S = 512; // drawn at twice this size
-  const [cMap, ctx] = makeCanvas(S, S, 2);
-  const [cRough, rCtx] = makeCanvas(S, S);
-  const [cBump, bCtx] = makeCanvas(S, S, 2);
-  const rand = seededRandom(kind.length * 913 + 17);
-
-  // Veins of one marble slab: a few long wandering lines with thin branches, cut off at its edge
-  const veins = (x, y, size, color, amount) => {
-    ctx.save();
-    ctx.beginPath(); ctx.rect(x + 0.6, y + 0.6, size - 1.2, size - 1.2); ctx.clip();
-    const lean = rand() * Math.PI;
-    for (let k = 0; k < amount; k++) {
-      let px = x + rand() * size, py = y + rand() * size, a = lean + (rand() - 0.5) * 0.7;
-      for (const way of [0, Math.PI]) {
-        let qx = px, qy = py, b = a + way;
-        for (let i = 0; i < 14; i++) {
-          ctx.strokeStyle = `rgba(${color}, ${(0.05 + rand() * 0.2).toFixed(3)})`;
-          ctx.lineWidth = 0.3 + rand() * (k ? 0.7 : 1.5);
-          ctx.beginPath(); ctx.moveTo(qx, qy);
-          b += (rand() - 0.5) * 0.8; qx += Math.cos(b) * size * 0.09; qy += Math.sin(b) * size * 0.09;
-          ctx.lineTo(qx, qy); ctx.stroke();
-        }
-      }
-    }
-    ctx.restore();
-  };
-
-  rCtx.fillStyle = "#808080";
-  rCtx.fillRect(0, 0, S, S);
-  bCtx.fillStyle = "#808080";
-  bCtx.fillRect(0, 0, S, S);
-
-  if (kind === "marble") {
-    ctx.fillStyle = "#dcd6ca";
-    ctx.fillRect(0, 0, S, S);
-    rCtx.fillStyle = "#484848"; // honed marble sheen
-    rCtx.fillRect(0, 0, S, S);
-    for (let y = 0; y < S; y += 64) {
-      for (let x = 0; x < S; x += 64) {
-        const v = 212 + (rand() * 18 | 0);
-        ctx.fillStyle = `rgb(${v},${v - 5},${v - 14})`;
-        ctx.fillRect(x + 1, y + 1, 62, 62);
-        veins(x, y, 64, "122, 108, 92", 3);
-        ctx.fillStyle = "rgba(112, 102, 90, 0.5)";
-        ctx.fillRect(x, y, 64, 0.8);
-        ctx.fillRect(x, y, 0.8, 64);
-        bCtx.fillStyle = "#565656";
-        bCtx.fillRect(x, y, 64, 1);
-        bCtx.fillRect(x, y, 1, 64);
-      }
-    }
-  } else if (kind === "marble_inlay") {
-    // Cream marble, brass joints and a small black diamond where four tiles meet
-    rCtx.fillStyle = "#4c4c4c";
-    rCtx.fillRect(0, 0, S, S);
-    const T = 128;
-    for (let y = 0; y < S; y += T) {
-      for (let x = 0; x < S; x += T) {
-        const v = 222 + (rand() * 14 | 0);
-        ctx.fillStyle = `rgb(${v},${v - 9},${v - 26})`;
-        ctx.fillRect(x, y, T, T);
-        veins(x, y, T, "146, 112, 72", 5);
-      }
-    }
-    ctx.fillStyle = "#b08a45";
-    for (let p = 0; p <= S; p += T) { ctx.fillRect(p - 1.5, 0, 3, S); ctx.fillRect(0, p - 1.5, S, 3); }
-    for (let y = 0; y <= S; y += T) {
-      for (let x = 0; x <= S; x += T) {
-        for (const [size, color] of [[21, "#b08a45"], [17, "#26211f"]]) {
-          ctx.fillStyle = color;
-          ctx.beginPath();
-          ctx.moveTo(x, y - size); ctx.lineTo(x + size, y); ctx.lineTo(x, y + size); ctx.lineTo(x - size, y);
-          ctx.fill();
-        }
-      }
-    }
-  } else if (kind === "oak") {
-    ctx.fillStyle = "#8d643d";
-    ctx.fillRect(0, 0, S, S);
-    rCtx.fillStyle = "#969696";
-    rCtx.fillRect(0, 0, S, S);
-    for (let y = 0; y < S; y += 32) {
-      const sh = rand() * 24 - 12;
-      const joint = rand() * S;
-      for (const [from, width] of [[joint - S, S], [joint, S]]) {
-        const v = sh + rand() * 14 - 7;
-        ctx.fillStyle = `rgb(${144 + v | 0},${102 + v | 0},${64 + v | 0})`;
-        ctx.fillRect(from, y, width, 31);
-      }
-      for (let i = 0; i < 26; i++) { // grain
-        ctx.fillStyle = `rgba(${rand() < 0.7 ? "74, 46, 24" : "206, 164, 116"}, ${0.05 + rand() * 0.1})`;
-        ctx.fillRect(rand() * S - 60, y + 1 + rand() * 29, 60 + rand() * 260, 0.4 + rand() * 1.1);
-      }
-      ctx.fillStyle = "rgba(50, 32, 16, 0.55)";
-      ctx.fillRect(0, y, S, 0.9);
-      ctx.fillRect(joint, y, 0.9, 32);
-      bCtx.fillStyle = "#525252";
-      bCtx.fillRect(0, y, S, 1.5);
-    }
-  } else if (kind === "carpet") {
-    ctx.fillStyle = "#2e394a";
-    ctx.fillRect(0, 0, S, S);
-    rCtx.fillStyle = "#e0e0e0";
-    rCtx.fillRect(0, 0, S, S);
-    for (let i = 0; i < 20000; i++) {
-      const v = 38 + (rand() * 24 | 0);
-      ctx.fillStyle = `rgba(${v},${v + 10},${v + 24},0.5)`;
-      ctx.fillRect(rand() * S, rand() * S, 2, 2);
-    }
-  } else if (kind === "lab_epoxy") {
-    ctx.fillStyle = "#a8b4c2";
-    ctx.fillRect(0, 0, S, S);
-    rCtx.fillStyle = "#5a5a5a";
-    rCtx.fillRect(0, 0, S, S);
-    for (let y = 0; y < S; y += 64) {
-      for (let x = 0; x < S; x += 64) {
-        const v = 162 + (rand() * 14 | 0);
-        ctx.fillStyle = `rgb(${v},${v + 8},${v + 16})`;
-        ctx.fillRect(x + 1, y + 1, 62, 62);
-      }
-    }
-  } else if (kind === "concrete") {
-    ctx.fillStyle = "#6d737b";
-    ctx.fillRect(0, 0, S, S);
-    for (let i = 0; i < 14000; i++) {
-      const v = 92 + (rand() * 44 | 0);
-      ctx.fillStyle = `rgba(${v},${v + 4},${v + 9},0.35)`;
-      ctx.fillRect(rand() * S, rand() * S, 3, 2);
-    }
-    bCtx.fillStyle = "#5c5c5c";
-    ctx.fillStyle = "rgba(40, 44, 50, 0.55)";
-    for (const p of [0, S / 2]) {
-      ctx.fillRect(p, 0, 2, S); ctx.fillRect(0, p, S, 2);
-      bCtx.fillRect(p, 0, 2, S); bCtx.fillRect(0, p, S, 2);
-    }
-  } else if (kind === "terrazzo") {
-    ctx.fillStyle = "#cbbfae";
-    ctx.fillRect(0, 0, S, S);
-    rCtx.fillStyle = "#5a5a5a";
-    rCtx.fillRect(0, 0, S, S);
-    // Broken stone from one to four centimetres across; one path per colour keeps this quick
-    ctx.globalAlpha = 0.6;
-    for (const color of ["#a68a6d", "#8d9698", "#e9e0d2", "#b98468", "#756f67", "#ddd2c0"]) {
-      ctx.fillStyle = color;
-      ctx.beginPath();
-      for (let i = 0; i < 2600; i++) {
-        const x = rand() * S, y = rand() * S, r = 0.3 + 0.9 * rand() ** 2, turn = rand() * 6.3, corners = 4 + (rand() * 3 | 0);
-        for (let k = 0; k < corners; k++) {
-          const a = turn + (k + rand() * 0.5) / corners * Math.PI * 2, far = r * (0.65 + rand() * 0.6);
-          ctx[k ? "lineTo" : "moveTo"](x + Math.cos(a) * far, y + Math.sin(a) * far);
-        }
-        ctx.closePath();
-      }
-      ctx.fill();
-    }
-    ctx.globalAlpha = 1;
-    ctx.fillStyle = "#a98f63"; // brass strips between the bays
-    for (let p = 0; p < S; p += 128) { ctx.fillRect(p, 0, 0.8, S); ctx.fillRect(0, p, S, 0.8); }
-  } else if (kind === "hazard") {
-    ctx.fillStyle = "#232830";
-    ctx.fillRect(0, 0, S, S);
-    ctx.strokeStyle = "#ca9a0d";
-    ctx.lineWidth = 22;
-    for (let i = -S; i < S * 2; i += 64) {
-      ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i + S, S); ctx.stroke();
-    }
-    ctx.fillStyle = "rgba(32, 37, 44, 0.78)";
-    ctx.fillRect(38, 38, S - 76, S - 76);
-  } else {
-    // office_tile
-    ctx.fillStyle = "#b8c0ca";
-    ctx.fillRect(0, 0, S, S);
-    rCtx.fillStyle = "#8a8a8a";
-    rCtx.fillRect(0, 0, S, S);
-    for (let y = 0; y < S; y += 64) {
-      for (let x = 0; x < S; x += 64) {
-        const even = ((x + y) / 64) % 2 === 0;
-        ctx.fillStyle = even ? "#c2c9d2" : "#b3bcc7";
-        ctx.fillRect(x + 1, y + 1, 62, 62);
-      }
-    }
+// Black floor with yellow stripes along its edge, for the room of the robots
+export function createHazardTexture() {
+  const S = 512, [canvas, ctx] = makeCanvas(S, S, 2);
+  ctx.fillStyle = "#232830";
+  ctx.fillRect(0, 0, S, S);
+  ctx.strokeStyle = "#ca9a0d";
+  ctx.lineWidth = 22;
+  for (let i = -S; i < S * 2; i += 64) {
+    ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i + S, S); ctx.stroke();
   }
-
-  return {
-    map: finalizeTexture(cMap, { repeatX: 3, repeatY: 2 }),
-    roughnessMap: finalizeTexture(cRough, { srgb: false, repeatX: 3, repeatY: 2 }),
-    bumpMap: finalizeTexture(cBump, { srgb: false, repeatX: 3, repeatY: 2 }),
-  };
+  ctx.fillStyle = "rgba(32, 37, 44, 0.78)";
+  ctx.fillRect(38, 38, S - 76, S - 76);
+  return finalizeTexture(canvas, { repeatX: 3, repeatY: 2 });
 }

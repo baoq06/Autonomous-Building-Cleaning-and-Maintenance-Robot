@@ -12,6 +12,7 @@
 // Which model is used on which floor is worked out from these plans (usage.js), so there is no list to maintain.
 
 import * as THREE from "three";
+import { floorMaterial } from "./floors.js";
 import { CELL_D, CELL_W, PLAN_H, PLAN_W, RX, RZ } from "./grid.js";
 import { gridPlans } from "./layouts-grid.js";
 
@@ -94,10 +95,10 @@ function buildLobby(f) {
   for (const s of [-1, 1]) f.place("planter_box", s * 3.3, 8.75, 0);
 
   // Floor finishes: entrance mat, lounge rugs, hazard floor, lotus inlay
-  f.rug(0, 7.9, 3.4, 1.5, finish(0x6d747a));
-  f.rug(X(4), Z(7.5), 5.0, 3.2, finish(0x8d9aa0));
-  f.rug(X(10.5), 5.0, 6.6, 4.4, finish(0xa89a86));
-  f.rug(6.45, -6.0, 5.2, 4.9, finish(0xffffff, 0.65, { map: f.texture("hazard") }));
+  f.rug(0, 7.9, 3.4, 1.5, floorMaterial("rug", 0x6d747a));
+  f.rug(X(4), Z(7.5), 5.0, 3.2, floorMaterial("rug", 0x8d9aa0));
+  f.rug(X(10.5), 5.0, 6.6, 4.4, floorMaterial("rug", 0xa89a86));
+  f.rug(6.45, -6.0, 5.2, 4.9, finish(0xffffff, 0.65, { map: f.hazardTexture() }));
   const brass = finish(0x9a7a45, 0.35, { metalness: 0.55 }), stone = finish(0x6f6a62, 0.4);
   for (let i = 0; i < 8; i++) {
     const petal = new THREE.Shape();
@@ -161,7 +162,7 @@ function deskPod(f, x, z) {
 function buildOpenOffice(f) {
   const sign = buildCore(f);
 
-  const carpets = [finish(0x7f909c), finish(0x8c9a8d), finish(0xa0958a)];
+  const carpets = [floorMaterial("rug", 0x7f909c), floorMaterial("rug", 0x8c9a8d), floorMaterial("rug", 0xa0958a)];
   const pods = [[1.5, 3.5, 0], [1.5, 6.5, 1], [4.5, 3.5, 1], [4.5, 6.5, 0], [4.5, 9.5, 2], [7.5, 3.5, 2], [7.5, 6.5, 0]];
   for (const [r, c, tone] of pods) {
     deskPod(f, X(c), Z(r));
@@ -178,14 +179,14 @@ function buildOpenOffice(f) {
     f.place("office_chair", 5.7 + dx, -5.95 - 0.92, dx * 11);
   }
   f.place("tv_stand", 5.7, -8.45);
-  f.rug(5.7, -6.0, 3.6, 4.9, finish(0x5f6d78));
+  f.rug(5.7, -6.0, 3.6, 4.9, floorMaterial("rug", 0x5f6d78));
 
   // Print corner behind the stairs
   f.place("office_printer", 8.2, -7.55);
   f.place("recycle_bin", 9.3, -7.2);
 
   // Pantry
-  f.rug(7.4, 4.95, 8.4, 3.9, finish(0xffffff, 0.6, { map: f.texture("oak") }));
+  f.rug(7.4, 4.95, 8.4, 3.9, floorMaterial("oak"));
   f.place("kitchen_counter", 11.92, 4.35, -90);
   f.place("fridge", 12.3, 2.4, -90);
   for (const x of [4.35, X(10.5)]) {
@@ -197,7 +198,7 @@ function buildOpenOffice(f) {
   f.place("sofa", -11.3, Z(7.5), 90);
   f.place("coffee_table", -10.12, Z(7.5), 90);
   f.place("planter_tree", -10.9, 3.4);
-  f.rug(-10.7, Z(7.5), 2.5, 3.0, finish(0x7f909c));
+  f.rug(-10.7, Z(7.5), 2.5, 3.0, floorMaterial("rug", 0x7f909c));
 
   // Along the glass
   f.place("phone_booth", 13.7, -3.02, -90);
@@ -299,11 +300,11 @@ function buildSkydeck(f) {
 
   for (const [x, z] of [[13.1, -4.3], [-13.55, -3.75], [-13.55, 3.72], [13.5, 3.7], [-8.6, 7.5]]) f.place("planter_tree", x, z);
 
-  f.rug(7.0, 5.0, 9.6, 4.3, finish(0xffffff, 0.6, { map: f.texture("oak") }));
-  f.rug(5.9, Z(1.5) + 0.05, 5.0, 3.0, finish(0xffffff, 0.6, { map: f.texture("terrazzo") }));
-  f.rug(0, 0, 5.0, 3.9, finish(0x8796a3));
-  f.rug(-5.7, -3.75, 4.2, 1.9, finish(0x8796a3));
-  f.rug(X(5), Z(7), 6.6, 2.9, finish(0x6f8a8c));
+  f.rug(7.0, 5.0, 9.6, 4.3, floorMaterial("oak"));
+  f.rug(5.9, Z(1.5) + 0.05, 5.0, 3.0, floorMaterial("terrazzo"));
+  f.rug(0, 0, 5.0, 3.9, floorMaterial("rug", 0x8796a3));
+  f.rug(-5.7, -3.75, 4.2, 1.9, floorMaterial("rug", 0x8796a3));
+  f.rug(X(5), Z(7), 6.6, 2.9, floorMaterial("rug", 0x6f8a8c));
 
   return {
     sign,
@@ -406,10 +407,10 @@ function buildHelipad(f) {
   f.spin("helicopter_rotor", PAD_X + Math.sin(turn) * 1.35, 3.02, Math.cos(turn) * 1.35);
   f.place("windsock", PAD_X - 3.6, -5.0, 0, { y: 0.02 });
 
-  f.rug((DECK_X + RX) / 2, 0, RX - DECK_X - 0.1, 19, finish(0xffffff, 0.9, { map: f.texture("concrete") }));
-  f.rug(barX, -4.6, 6.0, 5.2, finish(0x3a3f4a));
-  f.rug(X(4), Z(7.5), 5.0, 3.2, finish(0x5b4a5c));
-  f.rug(X(8.5), 5.0, 4.4, 4.2, finish(0x51606b));
+  f.rug((DECK_X + RX) / 2, 0, RX - DECK_X - 0.1, 19, floorMaterial("concrete"));
+  f.rug(barX, -4.6, 6.0, 5.2, floorMaterial("rug", 0x3a3f4a));
+  f.rug(X(4), Z(7.5), 5.0, 3.2, floorMaterial("rug", 0x5b4a5c));
+  f.rug(X(8.5), 5.0, 4.4, 4.2, floorMaterial("rug", 0x51606b));
   f.rug(X(10.9), Z(5), 0.9, 1.6, finish(0xd9a92f, 0.7), { y: 0.02 });
 
   return {

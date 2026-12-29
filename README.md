@@ -42,10 +42,13 @@ Bấm đúp vào `xem_model.bat` để xem các model robot và nội thất. C�
 | `web/js/main.js` | Máy quay, ánh sáng, giao diện |
 | `web/models/` | Bộ model 3D và trang xem, bảng ID và tầng sử dụng ở `DANH-SACH-MODEL.md` |
 | `web/bitexco/js/main.js` | Tòa nhà Bitexco 68 tầng: máy quay, giao diện, vòng lặp hình |
-| `web/bitexco/js/bitexco.js`, `city.js`, `street.js` | Tòa tháp, thành phố xung quanh, xe cộ, cây và người trên phố |
+| `web/bitexco/js/bitexco.js`, `city.js`, `street.js` | Tòa tháp, bảng LED chạy chữ HCM-UTE trên mặt tòa nhà, thành phố xung quanh, xe cộ, cây và người trên phố |
+| `web/bitexco/js/vendors.js` | Quán vỉa hè quanh sân (bánh tráng nướng, cá viên chiên, bánh tráng trộn, bánh mì, nước mía, hủ tiếu gõ, cà phê), xích lô, gánh hàng rong |
 | `web/bitexco/js/garage.js`, `gate.js` | Dốc xe nối các tầng hầm B1–B3; lối xuống hầm ở mặt đường và xe ra vào |
 | `web/bitexco/js/sky.js`, `pipeline.js` | Bầu trời và ánh phản chiếu; khử răng cưa, đổ bóng góc, tự hạ độ nét khi máy yếu |
 | `web/bitexco/js/merge.js` | Gộp đồ vật của một tầng thành vài khối để vẽ nhanh |
+| `web/bitexco/js/photos.js`, `floors.js`, `shade.js` | Ảnh vật liệu cho đồ đạc; các loại sàn và ánh đèn trần; bóng mềm dưới đồ đạc |
+| `web/bitexco/textures/` | Ảnh vật liệu CC0, nguồn từng ảnh ghi trong `NGUON.md` |
 | `web/bitexco/js/config.js` | Bảng gom tầng: `LAYOUTS` cho biết tầng nào dùng chung layout nào |
 | `web/bitexco/js/layouts.js` | Mặt bằng sảnh (T1), văn phòng mở (T10–T26), Skydeck (T49), Sky Bar (T52), đặt đồ theo lưới 14 x 10 ô của mặt bằng |
 | `web/bitexco/js/layouts-grid.js` | Mặt bằng 9 layout còn lại (hầm xe, thương mại, ăn uống, nhà hàng VIP, lớp học, thư viện, văn phòng chia phòng, văn phòng cao cấp, kỹ thuật), vẽ bằng bản đồ ký tự |
