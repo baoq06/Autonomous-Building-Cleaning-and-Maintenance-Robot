@@ -31,8 +31,11 @@ def pop(queue):
 
 
 # các node đang chờ theo thứ tự sẽ lấy ra, không kể bản cũ vì UCS sẽ bỏ qua (chỉ để ghi lại từng bước)
+# viết bằng yield nên chỉ tốn thời gian khi có ghi, lúc đo thời gian chạy thì không bị tính vào
 def waiting(queue, best_cost, explored):
-    return [node for cost, _, node in sorted(queue) if node.state not in explored and cost == best_cost[node.state]]
+    for cost, _, node in sorted(queue):
+        if node.state not in explored and cost == best_cost[node.state]:
+            yield node
 
 
 def UCS(problem, record=no_record):

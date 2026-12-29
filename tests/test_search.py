@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
-from src.search import Problem, run  # noqa: E402
+from src.search import ALGORITHMS, Problem, compare, run  # noqa: E402
 
 ROWS, COLS = 10, 14
 MOVES = {"Up": (-1, 0), "Down": (1, 0), "Left": (0, -1), "Right": (0, 1)}
@@ -142,6 +142,33 @@ class TestSearch(unittest.TestCase):
                 self.assertEqual(result["examined"], len(result["steps"]) - (result["path"] is not None))
                 closed += fewest is None
         self.assertTrue(min(found, cut, closed, again) > 10, (found, cut, closed, again))
+
+    def test_compare_measures_the_same_runs(self):
+        """So sánh phải cho đúng kết quả của từng thuật toán khi chạy riêng, và các số đo phải khớp với các bước."""
+        rand = random.Random(3)
+        cells = [(r, c) for r in range(ROWS) for c in range(COLS)]
+        for i in range(25):
+            start, goal = rand.sample(cells, 2)
+            blocked = {c for c in cells if c not in (start, goal) and rand.random() < 0.28}
+            problem = make_problem(start, goal, blocked, {c: rand.choice([2, 3]) for c in cells if rand.random() < 0.3})
+            results = compare(problem, 15)
+            self.assertEqual([r["algorithm"] for r in results], list(ALGORITHMS))
+            for r in results:
+                name = r["algorithm"]
+                with self.subTest(i=i, name=name):
+                    alone = run(name, problem, 15 if name == "DLS" else None)
+                    self.assertEqual({key: r[key] for key in alone}, alone)
+                    self.assertEqual(r["max_frontier"], max(len(s["frontier"]) for s in r["steps"]))
+                    self.assertLessEqual(r["distinct"], r["examined"])
+                    if name in ("BFS", "UCS"):
+                        self.assertEqual(r["distinct"], r["examined"])
+                    self.assertGreater(r["time_ms"], 0)
+                    # mỗi ô đã xét sinh ra một con cho mỗi hành động, trừ BFS và DLS, IDS dừng giữa chừng khi gặp đích
+                    children = sum(len(problem.moves[s["node"]]) for s in r["steps"] if s["node"] != goal)
+                    if name in ("DFS", "UCS"):
+                        self.assertEqual(r["generated"], children)
+                    else:
+                        self.assertLessEqual(r["generated"], children)
 
     def test_dls_comes_back_to_a_cell_by_a_shorter_way(self):
         """DLS vòng lên trước, tới (1, 1) ở độ sâu 3 là hết limit; đi thẳng thì tới đó ở độ sâu 1 và còn đi tiếp được."""

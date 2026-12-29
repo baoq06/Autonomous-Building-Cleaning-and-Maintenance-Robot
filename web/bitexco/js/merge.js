@@ -5,7 +5,7 @@
 // the photo is laid on every triangle from the side it faces most, in metres, with the grain along the piece.
 
 import * as THREE from "three";
-import { LAMP_LIGHT, lampGlow, lampShader } from "./floors.js";
+import { LAMP_LIGHT, lampGlow, lampShader, signGlow } from "./floors.js";
 import { surfaceList, surfaceOf, surfacePhotos } from "./photos.js";
 
 const MAX_LOOKS = 1024;
@@ -39,7 +39,7 @@ const STEPS = 1024; // of a texture coordinate per repeat of the photo, so 32 re
 const pictured = new THREE.MeshStandardMaterial();
 pictured.onBeforeCompile = (shader) => {
   painted.onBeforeCompile(shader);
-  Object.assign(shader.uniforms, { tPhotos: { value: surfacePhotos }, uLamp: lampGlow });
+  Object.assign(shader.uniforms, { tPhotos: { value: surfacePhotos }, uLamp: lampGlow, ...signGlow });
   shader.vertexShader = `
     attribute vec2 photoAt;
     varying vec3 vPhotoAt; // place on the photo and its number, 0 for none
@@ -63,7 +63,7 @@ pictured.onBeforeCompile = (shader) => {
     if (size > 0.0) normal = normalize(normal + (tangent * photo.g + bitangent * photo.b) * inversesqrt(size));`)
     .replace("#include <lights_fragment_end>", `#include <lights_fragment_end>
     float up = dot(normal, (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
-    ${LAMP_LIGHT("0.3 + 0.7 * up")}`);
+    ${LAMP_LIGHT("0.3 + 0.7 * up", "0.55 + 0.45 * up")}`);
 };
 
 const isPlain = (m) => m.type === "MeshStandardMaterial" && !m.map && !m.emissiveMap && !m.transparent && !m.vertexColors && m.side === THREE.FrontSide;

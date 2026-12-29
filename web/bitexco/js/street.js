@@ -54,11 +54,11 @@ export function paintedMaterial({ move = null, ...options }) {
         ${move ? "if (turn.z != 0.0) transformed.yz = turned() * (transformed.yz - turn.xy) + turn.xy;" : ""}`)
       .replace("#include <color_vertex>", `
         #ifdef USE_INSTANCING_COLOR
-          vColor = mix(color, color * instanceColor, tint);
+          vColor = vec4(mix(color, color * instanceColor.rgb, tint), 1.0);
         #else
-          vColor = color;
+          vColor = vec4(color, 1.0);
         #endif`);
-    shader.fragmentShader = shader.fragmentShader.replace("#include <emissivemap_fragment>", "totalEmissiveRadiance *= vColor;"); // glows in its own colours
+    shader.fragmentShader = shader.fragmentShader.replace("#include <emissivemap_fragment>", "totalEmissiveRadiance *= vColor.rgb;"); // glows in its own colours
   };
   material.customProgramCacheKey = () => `painted-${move}`;
   return material;

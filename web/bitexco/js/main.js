@@ -214,7 +214,7 @@ function applyMood(moodKey) {
   bloom.radius = m.bloomRadius;
   pipeline.setOcclusion(inside ? 0.75 : 2.6, inside ? 1.5 : 1.25);
 
-  interiors.setLamp(room.lamp, room.ceilingColor, room.ceiling);
+  interiors.setLamp(room.lamp, room.ceilingColor, room.ceiling, room.signs);
   bitexco.setMood(m);
   city.setMood(m);
 
@@ -455,6 +455,7 @@ btnGrid.addEventListener("click", () => {
 
 window.addEventListener("keydown", (e) => {
   if (e.target.closest?.("select, input:not([type=range])") || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (document.querySelector("dialog[open]")) return; // the comparison has the keyboard for itself
   if (e.code === "Space" && e.target.closest?.("button")) return;
   const onSlider = e.target.closest?.("input"); // there the arrow keys move the slider
   if (e.key === "Escape" && help.matches(":popover-open")) return; // the browser closes it
@@ -568,9 +569,20 @@ function screenBox(x, z, height, reach) {
   return { left: Math.min(x0, x1) - r, right: Math.max(x0, x1) + r, top: Math.min(y0, y1) - r, bottom: Math.max(y0, y1) + r };
 }
 
+// Where the panels are. They are half transparent, so a label below one would shine through
+const PANELS = document.querySelectorAll(".header-card, .sim-panel, .elevator-card, .info-card, .sim-transport, .ctrl-bar");
+let panelBoxes = [], panelAge = Infinity;
+function findPanels(dt) {
+  if ((panelAge += dt) < 0.25) return; // they rarely change, and asking makes the browser lay out the page
+  panelAge = 0;
+  panelBoxes = [...PANELS].map((panel) => panel.getBoundingClientRect()).filter((box) => box.width);
+}
+
 // Labels make way, up or down, for the robots, the goal pin and the labels before them
 const LABEL_GAP = 3;
 function placeLabels(dt) {
+  findPanels(dt);
+  roomLabelsLayer.classList.toggle("faint", simulation.showsSearch());
   const goal = simulation.goalPosition(), w = window.innerWidth / 2, h = window.innerHeight / 2;
   const taken = interiors.active.robots.map(({ group: { position } }) => screenBox(position.x, position.z, 0.5, 0.6));
   if (goal) taken.push(screenBox(...goal, 1.6, 0.4));
@@ -578,11 +590,11 @@ function placeLabels(dt) {
     const isGoal = !!goal && Math.hypot(goal[0] - item.pos.x, goal[1] - item.pos.z) < 2.4;
     if (isGoal !== item.goal) item.el.classList.toggle("goal", (item.goal = isGoal));
     tmpProj.copy(item.pos).project(camera);
-    const shown = tmpProj.z <= 1;
-    if (shown !== item.shown) item.el.style.visibility = (item.shown = shown) ? "" : "hidden";
-    if (!shown) continue;
     if (!item.w) { item.w = item.el.offsetWidth / 2; item.h = item.el.offsetHeight / 2; }
     const x = w + tmpProj.x * w, y = h - tmpProj.y * h;
+    const shown = tmpProj.z <= 1 && !panelBoxes.some((b) => x - item.w < b.right && x + item.w > b.left && y - item.h < b.bottom && y + item.h > b.top);
+    if (shown !== item.shown) item.el.classList.toggle("covered", !(item.shown = shown));
+    if (!shown) continue;
     let shift = 0;
     for (let i = 0; i < 5; i++) {
       const hit = taken.find((b) => x - item.w < b.right && x + item.w > b.left && y + shift - item.h < b.bottom && y + shift + item.h > b.top);

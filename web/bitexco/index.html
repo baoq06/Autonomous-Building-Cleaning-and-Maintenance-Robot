@@ -8,9 +8,8 @@
   <script type="importmap">
     {
       "imports": {
-        "three": "./vendor/three/three.module.min.js",
-        "three/addons/": "./vendor/three/addons/",
-        "three/addons/geometries/": "../vendor/three/addons/geometries/"
+        "three": "../vendor/three/three.module.js",
+        "three/addons/": "../vendor/three/addons/"
       }
     }
   </script>
@@ -126,7 +125,10 @@
           <input id="sim-limit" type="number" min="0" max="60" value="12" />
         </label>
       </div>
-      <button type="button" class="sim-run-btn" id="sim-run">Chạy</button>
+      <div class="sim-run-row">
+        <button type="button" class="sim-run-btn" id="sim-run">Chạy</button>
+        <button type="button" class="sim-compare-btn" id="sim-compare-all" title="Chạy mọi thuật toán trên đề này, xem biểu đồ và nhận xét">So sánh</button>
+      </div>
 
       <div class="sim-compare">
         <table id="sim-results" hidden>
@@ -139,6 +141,37 @@
       </div>
     </div>
   </aside>
+
+  <!-- Comparison of all algorithms on the current problem, filled in by js/compare.js -->
+  <dialog class="cmp" id="compare" aria-labelledby="cmp-title">
+    <header class="cmp-head">
+      <div>
+        <h2 id="cmp-title"></h2>
+        <p id="cmp-problem"></p>
+      </div>
+      <label class="cmp-limit"><span>Limit của DLS</span><input id="cmp-limit" type="number" min="0" max="60" /></label>
+      <button type="button" class="cmp-close" id="cmp-close" aria-label="Đóng" autofocus><svg class="ico" viewBox="0 0 16 16"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9"/></svg></button>
+    </header>
+    <div class="cmp-body" id="cmp-body">
+      <section class="cmp-verdict">
+        <p id="cmp-conclusion"></p>
+        <p class="cmp-note">Chọn thuật toán có đường rẻ nhất trước, nếu bằng nhau thì lấy thuật toán xét ít lượt hơn.</p>
+      </section>
+      <section>
+        <div class="cmp-legend" id="cmp-legend">
+          <span class="cmp-key start">Robot</span><span class="cmp-key goal">Đích</span><span class="cmp-key route">Đường đi</span><span class="cmp-legend-title">Số lần xét một ô:</span>
+        </div>
+        <div class="cmp-cards" id="cmp-cards"></div>
+      </section>
+      <section>
+        <p class="cmp-note">Số nào cũng càng thấp càng tốt. Cột xanh là thấp nhất trong các thuật toán tới được đích.</p>
+        <div class="cmp-charts" id="cmp-charts"></div>
+      </section>
+      <section class="cmp-table" id="cmp-table"></section>
+      <p class="cmp-note">Lượt xét không kể ô đích. Frontier của DLS và IDS là số nhánh đệ quy còn phải quay lại thử. Thời gian là trung vị của 5 lần chạy, thay đổi theo máy.</p>
+    </div>
+    <div class="cmp-tip" id="cmp-tip" hidden></div>
+  </dialog>
 
   <!-- Bottom Floating Camera & Scene Controls -->
   <footer class="bottom-dock">

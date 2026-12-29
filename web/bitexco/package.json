@@ -4,6 +4,6 @@
   "private": true,
   "description": "Realistic 3D Bitexco Financial Tower & Saigon City Diorama for Topic T9",
   "dependencies": {
-    "three": "^0.174.0"
+    "three": "0.188.0"
   }
 }

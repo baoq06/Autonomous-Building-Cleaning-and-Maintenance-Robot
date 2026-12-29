@@ -17,7 +17,7 @@ from .bfs import BFS
 from .dfs import DFS
 from .dls import DLS
 from .ids import IDS
-from .problem import is_goal
+from .problem import is_goal, no_record
 from .ucs import UCS
 
 ALGORITHMS = {"BFS": BFS, "DFS": DFS, "UCS": UCS, "DLS": DLS, "IDS": IDS}
@@ -43,21 +43,25 @@ def run(name, problem, limit=None):
             step["limit"] = node.depth + limit_left
         steps.append(step)
 
+    path = call(name, problem, limit, record_depth if name in ("DLS", "IDS") else record)
     extra = {}
     if name == "DLS":
-        path = DLS(problem, limit, record_depth)
         extra["cutoff"] = path == "cutoff"
         if path == "cutoff":
             path = None
-    elif name == "IDS":
-        path, _ = IDS(problem, record=record_depth)
-    elif name == "UCS":
-        path, _ = UCS(problem, record)
-    else:
-        path = ALGORITHMS[name](problem, record)
 
     examined = sum(not is_goal(problem, step["node"]) for step in steps)
     return dict(steps=steps, path=path, cost=path_cost(problem, path), examined=examined, **extra)
+
+
+def call(name, problem, limit=None, record=no_record):
+    """Gọi thuật toán, trả về path; riêng DLS có thể trả về "cutoff". IDS và UCS trả về thêm một số, ở đây không dùng."""
+    if name == "DLS":
+        return DLS(problem, limit, record)
+    if name in ("IDS", "UCS"):
+        path, _ = ALGORITHMS[name](problem, record=record)
+        return path
+    return ALGORITHMS[name](problem, record)
 
 
 def score_key(state):

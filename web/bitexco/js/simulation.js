@@ -2,23 +2,19 @@
 // back step by step, drive the robot along the route it found, then let it deal with the task at the end of it.
 
 import * as THREE from "three";
+import { createComparison } from "./compare.js";
+import { $, el } from "./dom.js";
 import { keyOf, nearestCell, posToCell, RX, RZ, sameCell, wallGap } from "./grid.js";
 import { createHandling, jobUnits, STAND_OFF } from "./handling.js";
-import { ROBOT_SPECS } from "./config.js";
+import { FLOOR_MAP, ROBOT_SPECS } from "./config.js";
 import { createSimView } from "./sim-view.js";
-import { ALGORITHM_GROUPS, isReady, solve } from "./solver.js";
+import { ALGORITHM_GROUPS, compare, isReady, readyCount, solve } from "./solver.js";
 import { canHandle, groupOf, TASK_GROUPS, TASK_KINDS } from "./tasks.js";
 
 const UNITS_PER_SECOND = 12; // timeline speed at 1x: one search step is one unit
 const MOVE_UNITS = 4;        // driving one cell takes as long as four search steps
 const SEARCH_SECONDS = 20;   // a search that would take longer at 1x is played faster (IDS has many hundreds of steps)
 
-const $ = (id) => document.getElementById(id);
-const el = (tag, props = {}, ...kids) => {
-  const node = Object.assign(document.createElement(tag), props);
-  node.append(...kids);
-  return node;
-};
 const cellName = ([r, c]) => `(${r}, ${c})`;
 // "f 12 (g 5, h 7)", or only what the algorithm works with; d is the depth
 function scoreText({ d, g, h, f } = {}) {
@@ -26,6 +22,7 @@ function scoreText({ d, g, h, f } = {}) {
   if (f === undefined) return parts;
   return parts ? `f ${f} (${parts})` : `f ${f}`;
 }
+const runName = (algorithm, limit) => (limit === null ? algorithm : `${algorithm} (limit ${limit})`);
 const hex = (color) => `#${color.toString(16).padStart(6, "0")}`;
 
 const shortName = (name) => name.split(" ")[0]; // "R1"
@@ -35,6 +32,7 @@ const lower = (text) => text[0].toLowerCase() + text.slice(1);
 // onRun is called when a new search is about to be played, onTasks(tasks) when the tasks on the floor are different
 export function createSimulation({ canvas, camera, onRun, onTasks }) {
   const view = createSimView(), handling = createHandling();
+  const comparison = createComparison({ onReplay: replay, onLimit: (limit) => { $("sim-limit").value = limit; compareAll(); } });
   const sim = {
     floor: null,
     robot: null,
@@ -45,7 +43,7 @@ export function createSimulation({ canvas, camera, onRun, onTasks }) {
     run: null,       // the run on the timeline
     pos: 0,          // timeline position in units
     playing: false,
-    busy: false,
+    busy: null,      // "run" | "compare" while waiting for the server
     speed: 1,
     undo: null,      // the problem and results that the last change replaced
   };
@@ -278,31 +276,71 @@ export function createSimulation({ canvas, camera, onRun, onTasks }) {
     seek(offset + (direction > 0 ? Math.floor(k + 1e-6) + 1 : Math.ceil(k - 1e-6) - 1) * size);
   }
 
-  async function run() {
-    if (!sim.goal || sim.busy) return;
-    const algorithm = $("sim-algorithm").value;
-    const limit = algorithm === "DLS" ? Math.max(0, Math.round(Number($("sim-limit").value) || 0)) : null;
-    const problem = { algorithm, limit, start: sim.robot.cell, goal: sim.goal, grid: sim.floor.grid, options: options() }, { runs } = sim;
-    sim.busy = true;
+  const limitForDLS = () => Math.max(0, Math.round(Number($("sim-limit").value) || 0));
+  const currentProblem = (limit) => ({ limit, start: sim.robot.cell, goal: sim.goal, grid: sim.floor.grid, options: options() });
+
+  // Waits for the server while the buttons are off. Gives null when it failed, or when the problem was changed in the
+  // meantime: every change starts a new list of runs.
+  async function wait(what, name, answer) {
+    const { runs } = sim;
+    sim.busy = what;
     sayHint();
     renderRunButton();
     try {
-      const result = await solve(problem);
-      // the problem may have been changed while waiting for an answer, and every change starts a new list of runs
-      if (sim.runs !== runs) return;
-      const entry = { ...result, algorithm, limit, name: limit === null ? algorithm : `${algorithm} (limit ${limit})` };
-      sim.runs = [...sim.runs.filter((r) => r.name !== entry.name), entry];
-      sim.undo = null;
-      load(entry);
-      renderResults();
-      onRun?.();
-      play();
+      const result = await answer;
+      return sim.runs === runs ? result : null;
     } catch (error) {
-      say(`Chưa chạy được ${algorithm}: ${error.message}`, true);
+      const message = `Chưa ${what === "run" ? "chạy" : "so sánh"} được${name}: ${error.message}`;
+      say(message, true);
+      comparison.say(message);
+      return null;
     } finally {
-      sim.busy = false;
+      sim.busy = null;
       renderRunButton();
     }
+  }
+
+  async function run() {
+    if (!sim.goal || sim.busy) return;
+    const algorithm = $("sim-algorithm").value, limit = algorithm === "DLS" ? limitForDLS() : null;
+    const result = await wait("run", ` ${algorithm}`, solve({ algorithm, ...currentProblem(limit) }));
+    if (!result) return;
+    const entry = { ...result, algorithm, limit, name: runName(algorithm, limit) };
+    sim.runs = [...sim.runs.filter((r) => r.name !== entry.name), entry];
+    sim.undo = null;
+    replay(entry);
+  }
+
+  function replay(entry) {
+    load(entry);
+    renderResults();
+    onRun?.();
+    play();
+  }
+
+  // Runs every algorithm on this problem and opens the comparison
+  async function compareAll() {
+    if (!sim.goal || sim.busy) return;
+    const limit = limitForDLS(), problem = currentProblem(limit);
+    comparison.setBusy(true);
+    const results = await wait("compare", "", compare(problem));
+    comparison.setBusy(false);
+    if (!results) return;
+    // A run that is on the timeline stays there: the same algorithm gives the same steps again
+    const runs = results.map((result) => {
+      const name = runName(result.algorithm, result.limit ?? null), { limit: used = null } = result;
+      return Object.assign(sim.runs.find((r) => r.name === name) ?? {}, result, { name, limit: used });
+    });
+    sim.runs = [...runs, ...sim.runs.filter((r) => !runs.includes(r))]; // DLS runs with another limit stay in the list
+    sim.undo = null;
+    renderResults();
+    const { code } = FLOOR_MAP[sim.floor.id], task = goalTask(), start = cellName(problem.start), goal = cellName(problem.goal);
+    comparison.show({
+      ...problem, runs,
+      title: `${code}, ${sim.robot.spec.name} đi từ ô ${start} tới ${task ? `${lower(TASK_KINDS[task.kind].name)} ở ` : ""}ô ${goal}`,
+      reachable: problem.grid.reachable(problem.start, problem.options).filter((cell) => !sameCell(cell, problem.goal)).length,
+      robotColor: hex(sim.robot.spec.ring),
+    });
   }
 
   // ---- 3D ----
@@ -458,9 +496,9 @@ export function createSimulation({ canvas, camera, onRun, onTasks }) {
   }
 
   function renderRunButton() {
-    const button = $("sim-run");
-    button.disabled = !sim.goal || sim.busy;
-    button.textContent = sim.busy ? "Đang tìm đường…" : `Chạy ${algorithmSelect.value}`;
+    $("sim-run").disabled = $("sim-compare-all").disabled = !sim.goal || !!sim.busy;
+    $("sim-run").textContent = sim.busy === "run" ? "Đang tìm đường…" : `Chạy ${algorithmSelect.value}`;
+    $("sim-compare-all").textContent = sim.busy === "compare" ? "Đang so sánh…" : `So sánh ${readyCount} thuật toán`;
     $("sim-limit-field").hidden = algorithmSelect.value !== "DLS";
   }
 
@@ -472,7 +510,7 @@ export function createSimulation({ canvas, camera, onRun, onTasks }) {
     $("sim-undo").textContent = sim.undo?.runs.length ? "Lấy lại đề và bảng cũ" : "Hoàn tác";
     $("sim-undo").hidden = !sim.undo;
     $("sim-rows").replaceChildren(...sim.runs.map((entry) => {
-      const replay = el("button", { type: "button", textContent: entry.name, title: "Xem lại", onclick: () => { load(entry); renderResults(); play(); } });
+      const replay = el("button", { type: "button", textContent: entry.name, title: "Xem lại", onclick: () => replay(entry) });
       const row = el("tr", {}, el("th", { scope: "row" }, replay),
         el("td", { textContent: entry.path ? entry.path.length - 1 : "–" }),
         el("td", { textContent: entry.cost ?? "–" }),
@@ -561,6 +599,7 @@ export function createSimulation({ canvas, camera, onRun, onTasks }) {
   $("sim-undo").addEventListener("click", () => restore(sim.undo));
   algorithmSelect.addEventListener("change", renderRunButton);
   $("sim-run").addEventListener("click", run);
+  $("sim-compare-all").addEventListener("click", compareAll);
   $("sim-play").addEventListener("click", () => (sim.playing ? pause() : play()));
   $("sim-back").addEventListener("click", () => stepBy(-1));
   $("sim-next").addEventListener("click", () => stepBy(1));
@@ -617,6 +656,8 @@ export function createSimulation({ canvas, camera, onRun, onTasks }) {
     reportTasks: () => { if (sim.floor) onTasks?.(world().tasks); },
     // [x, z] of the goal pin, or null
     goalPosition: () => (sim.goal ? posOf(sim.goal) : null),
+    // true while cells and route of a search are being looked at
+    showsSearch: () => !!sim.run && sim.pos < timelineEnd(),
     // true when a click on the floor would have moved something
     cancelPlacing() {
       if (!sim.placing) return false;

@@ -8,6 +8,7 @@ import { FURNITURE } from "../../models/js/furniture3d.js";
 import { OFFICE } from "../../models/js/office3d.js";
 import { PARTS, SKY } from "../../models/js/sky3d.js";
 import { layOnFloor } from "./floors.js";
+import { collectLights } from "./glow.js";
 import { collectSolids, RX, RZ } from "./grid.js";
 import { mergeParts, partsOf } from "./merge.js";
 import { createHazardTexture } from "./textures.js";
@@ -79,6 +80,7 @@ export function createFurnisher(group) {
   const leds = []; // blinking lights: { mat, offset }
 
   const furnisher = {
+    lights: [], // what shines on this floor, see glow.js
     solids,
     spinning,
     leds,
@@ -153,7 +155,7 @@ export function createFurnisher(group) {
 
     // Call once, after everything has been placed. Returns the meshes that stand still on this floor.
     build() {
-      const parts = partsOf(built.build()), meshes = [];
+      const parts = partsOf(built.build()), meshes = [], often = [];
       for (const [kind, matrices] of placed) {
         const own = prototype(kind).meshes, corners = own.reduce((sum, { geometry }) => sum + geometry.attributes.position.count, 0);
         if (matrices.length < 4 || corners * matrices.length < INSTANCED_FROM) {
@@ -162,6 +164,7 @@ export function createFurnisher(group) {
           }
           continue;
         }
+        for (const { geometry, material } of own) for (const matrix of matrices) often.push({ geometry, material, matrix });
         const here = new THREE.Matrix4(); // the pieces of one model are merged first
         for (const { geometry, material, castShadow, receiveShadow } of mergeParts(own.map((mesh) => ({
           geometry: mesh.geometry, material: mesh.material, matrix: here, castShadow: mesh.castShadow, receiveShadow: mesh.receiveShadow,
@@ -173,6 +176,7 @@ export function createFurnisher(group) {
       }
       solids.push(...collectSolids(drawn));
       for (const object of drawn) parts.push(...partsOf(object));
+      furnisher.lights = collectLights([...parts, ...often]);
       meshes.push(...mergeParts(parts, { keep: new Set(leds.map(({ mat }) => mat)), photos: true }));
       group.add(...meshes);
       return meshes;

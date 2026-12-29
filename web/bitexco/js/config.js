@@ -6,20 +6,21 @@ export const HELIPAD_Y = 50.8;
 // A layout is one interior design shared by several floors. Floors with the same layout have the
 // same furniture but their own floor number, tasks and people (see setFloor in interiors.js).
 // ranges: [from, to] floor numbers, basements are negative (B1 = -1). Listed from the top down.
+// lamps: colour and strength of the ceiling lamps, warm and dim in the bar, cool and even where people work.
 export const LAYOUTS = [
-  { id: "mechanical", name: "Tầng kỹ thuật & mái", accent: "#94a3b8", ranges: [[66, 68]] },
-  { id: "office_exec", name: "Văn phòng cao cấp", accent: "#e0a458", ranges: [[53, 65]] },
-  { id: "helipad", name: "Sân trực thăng & Sky Bar", accent: "#eab308", ranges: [[52, 52]] },
-  { id: "dining_vip", name: "Nhà hàng VIP", accent: "#e0525f", ranges: [[50, 51]] },
-  { id: "skydeck", name: "Đài quan sát Skydeck", accent: "#38bdf8", ranges: [[49, 49]] },
-  { id: "office_rooms", name: "Văn phòng chia phòng", accent: "#a78bfa", ranges: [[27, 48]] },
-  { id: "office_open", name: "Văn phòng mở", accent: "#60a5fa", ranges: [[10, 26]] },
-  { id: "library", name: "Thư viện", accent: "#a3e635", ranges: [[9, 9]] },
-  { id: "classroom", name: "Lớp học", accent: "#34d399", ranges: [[7, 8]] },
-  { id: "dining", name: "Khu ăn uống", accent: "#fb7185", ranges: [[5, 6]] },
-  { id: "mall", name: "Trung tâm thương mại", accent: "#f472b6", ranges: [[2, 4]] },
-  { id: "lobby", name: "Sảnh & lễ tân", accent: "#f59e0b", ranges: [[1, 1]] },
-  { id: "parking", name: "Hầm xe & trạm sạc", accent: "#2dd4bf", ranges: [[-3, -1]] },
+  { id: "mechanical", name: "Tầng kỹ thuật & mái", accent: "#94a3b8", lamps: [0xdfeaff, 0.85], ranges: [[66, 68]] },
+  { id: "office_exec", name: "Văn phòng cao cấp", accent: "#e0a458", lamps: [0xffe9cf, 0.95], ranges: [[53, 65]] },
+  { id: "helipad", name: "Sân trực thăng & Sky Bar", accent: "#eab308", lamps: [0xffc793, 0.56], ranges: [[52, 52]] },
+  { id: "dining_vip", name: "Nhà hàng VIP", accent: "#e0525f", lamps: [0xffcf9e, 0.68], ranges: [[50, 51]] },
+  { id: "skydeck", name: "Đài quan sát Skydeck", accent: "#38bdf8", lamps: [0xeaf1ff, 0.92], ranges: [[49, 49]] },
+  { id: "office_rooms", name: "Văn phòng chia phòng", accent: "#a78bfa", lamps: [0xf4f7ff, 1], ranges: [[27, 48]] },
+  { id: "office_open", name: "Văn phòng mở", accent: "#60a5fa", lamps: [0xf4f7ff, 1], ranges: [[10, 26]] },
+  { id: "library", name: "Thư viện", accent: "#a3e635", lamps: [0xffe2bd, 0.92], ranges: [[9, 9]] },
+  { id: "classroom", name: "Lớp học", accent: "#34d399", lamps: [0xf6f8ff, 1], ranges: [[7, 8]] },
+  { id: "dining", name: "Khu ăn uống", accent: "#fb7185", lamps: [0xffe6c4, 0.92], ranges: [[5, 6]] },
+  { id: "mall", name: "Trung tâm thương mại", accent: "#f472b6", lamps: [0xfff3e6, 1], ranges: [[2, 4]] },
+  { id: "lobby", name: "Sảnh & lễ tân", accent: "#f59e0b", lamps: [0xffeedb, 0.95], ranges: [[1, 1]] },
+  { id: "parking", name: "Hầm xe & trạm sạc", accent: "#2dd4bf", lamps: [0xdce9f5, 0.8], ranges: [[-3, -1]] },
 ];
 
 export const floorCode = (n) => (n < 0 ? `B${-n}` : `T${n}`);
@@ -75,7 +76,7 @@ export const MOODS = {
     led: 2.2,
     interior: {
       room: { top: 0x3f6f9f, mid: 0x7295b5, horizon: 0x7f9bb6, ground: 0x263a50, glow: 0x000000 },
-      exposure: 0.84, sunColor: 0xfff1de, sun: 1.6, fill: 0.36, reflections: 0.55, lamp: 2.0, ceilingColor: 0xfff3e2, ceiling: 1.5,
+      exposure: 0.84, sunColor: 0xfff1de, sun: 1.6, fill: 0.36, reflections: 0.55, lamp: 2.0, ceilingColor: 0xfff3e2, ceiling: 1.5, signs: 22,
     },
   },
   sunset: {
@@ -105,7 +106,7 @@ export const MOODS = {
     led: 2.0,
     interior: {
       room: { top: 0x4a4a78, mid: 0xb07f86, horizon: 0xe0a988, ground: 0x2c2533, glow: 0x000000 },
-      exposure: 0.9, sunColor: 0xffc593, sun: 1.7, fill: 0.3, reflections: 0.42, lamp: 5.0, ceilingColor: 0xffe3c2, ceiling: 1.4,
+      exposure: 0.9, sunColor: 0xffc593, sun: 1.7, fill: 0.3, reflections: 0.42, lamp: 5.0, ceilingColor: 0xffe3c2, ceiling: 1.35, signs: 60,
     },
   },
   night: {
@@ -135,7 +136,7 @@ export const MOODS = {
     led: 2.0,
     interior: {
       room: { top: 0x060c1c, mid: 0x0f1d38, horizon: 0x223353, ground: 0x0a101c, glow: 0x000000 },
-      exposure: 0.9, sunColor: 0xffe7c8, sun: 0.8, fill: 0.24, reflections: 0.36, lamp: 7.0, ceilingColor: 0xffe6c6, ceiling: 2.0,
+      exposure: 0.9, sunColor: 0xffe7c8, sun: 0.8, fill: 0.24, reflections: 0.36, lamp: 7.0, ceilingColor: 0xffe6c6, ceiling: 1.6, signs: 130,
     },
   },
 };

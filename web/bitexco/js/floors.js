@@ -1,6 +1,6 @@
 // What people and robots walk on: the floors and carpets of the interiors, made of photos (photos.js), and the light of
 // the ceiling lamps. There is no ceiling to see, so its light is only felt: as pools below the rows of lamps, and as
-// the soft shadow under and beside furniture (shade.js).
+// the soft shadow under and beside furniture (shade.js). Signs, screens and the like add their own light (glow.js).
 
 import * as THREE from "three";
 import { CELL_D, CELL_W } from "./grid.js";
@@ -13,6 +13,10 @@ const number = (value) => value.toFixed(5);
 // ---- Lamps ----
 // Rows of lamps two cells apart. uLamp is their colour times their power, set by the mood.
 export const lampGlow = { value: new THREE.Color(0, 0, 0) };
+// Picture of the light of signs and screens on the floor that is open, and how strong it is, also set by the mood
+const dark = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1);
+dark.needsUpdate = true;
+export const signGlow = { tGlow: { value: dark }, uGlow: { value: 0 } };
 export const lampShader = {
   vertex: (code) => `varying vec3 vPlace;
     ${code}`.replace("#include <fog_vertex>", `#include <fog_vertex>
@@ -23,14 +27,18 @@ export const lampShader = {
     vPlace = (modelMatrix * place).xyz;`),
   fragment: (code) => `varying vec3 vPlace;
     uniform vec3 uLamp;
+    uniform sampler2D tGlow;
+    uniform float uGlow;
     float lampPool(vec2 at) {
       vec2 near = 0.5 + 0.5 * cos(at * vec2(${number(Math.PI / CELL_W)}, ${number(Math.PI / CELL_D)}));
       return 0.3 + 1.4 * near.x * (0.35 + 0.65 * near.y);
     }
     ${code}`,
 };
-// facing: how much of the light a surface catches, 1 when it faces the ceiling
-export const LAMP_LIGHT = (facing) => `reflectedLight.directDiffuse += BRDF_Lambert(material.diffuseColor) * uLamp * lampPool(vPlace.xz) * max(0.0, ${facing});`;
+const onFloor = (place) => `${place} / vec2(${number(SHADE_HALF[0] * 2)}, ${number(SHADE_HALF[1] * 2)}) + 0.5`;
+// facing: how much of the light a surface catches, 1 when it faces the ceiling. beside: the same for the light of signs
+export const LAMP_LIGHT = (facing, beside) => `reflectedLight.directDiffuse += BRDF_Lambert(material.diffuseContribution)
+      * (uLamp * lampPool(vPlace.xz) * max(0.0, ${facing}) + texture2D(tGlow, ${onFloor("vPlace.xz")}).rgb * uGlow * (${beside}));`;
 
 // ---- Floors ----
 // metres: width of the photo. tile: width and depth, every tile shows another part of the photo. rows: planks across the
@@ -60,7 +68,7 @@ noShade.needsUpdate = true;
 // floor instead of its own colour. The floor plan gives the shadow afterwards, see shadeWith.
 export function layOnFloor(material, kind = null, tint = null) {
   const shade = (material.userData.shade = { value: noShade });
-  const floor = kind && FLOORS[kind], uniforms = { tShade: shade, uLamp: lampGlow };
+  const floor = kind && FLOORS[kind], uniforms = { tShade: shade, uLamp: lampGlow, ...signGlow };
   if (floor) {
     const { photo, metres, tile = [ENDLESS, ENDLESS], rows = 1, joint = 0, jointColor = 0, brass = 0, diamond = 0, differ, rough, relief, grey } = floor;
     const color = new THREE.Color(tint ?? floor.tint);
@@ -80,8 +88,8 @@ export function layOnFloor(material, kind = null, tint = null) {
       ${floor ? FLOOR_UNIFORMS : ""}
       ${lampShader.fragment(shader.fragmentShader)}`
       .replace("#include <aomap_fragment>", `
-      vec2 open = texture2D(tShade, vPlace.xz / vec2(${number(SHADE_HALF[0] * 2)}, ${number(SHADE_HALF[1] * 2)}) + 0.5).rg;
-      ${LAMP_LIGHT("open.r")}
+      vec2 open = texture2D(tShade, ${onFloor("vPlace.xz")}).rg;
+      ${LAMP_LIGHT("open.r", "0.4 + 0.6 * open.r")}
       reflectedLight.indirectDiffuse *= open.r;
       reflectedLight.indirectSpecular *= open.r * open.r;
       reflectedLight.directDiffuse *= mix(0.3, 1.0, open.r);

@@ -34,8 +34,9 @@ Bấm đúp vào `xem_model.bat` để xem các model robot và nội thất. C�
 |---|---|
 | `src/building.py` | Bản đồ, phòng, đồ vật, thiết bị, robot, nhiệm vụ và các hàm `actions`, `result`, `step_cost` |
 | `src/search/bfs.py`, `dfs.py`, `ucs.py`, `dls.py`, `ids.py` | Các thuật toán tìm đường, mỗi thuật toán một file |
+| `src/search/compare.py` | Chạy mọi thuật toán trên cùng một đề và đo để so sánh |
 | `src/search/problem.py` | Bài toán tìm đường dùng chung cho các thuật toán và dạng kết quả trả về |
-| `server.py` | Server FastAPI, trả dữ liệu tòa nhà tại `/api/building`, chạy thuật toán tại `/api/solve` |
+| `server.py` | Server FastAPI, trả dữ liệu tòa nhà tại `/api/building`, chạy thuật toán tại `/api/solve`, so sánh tại `/api/compare` |
 | `web/js/building3d.js` | Dựng sàn, tường, cửa, thang máy, cầu thang |
 | `web/js/props.js` | Hình dạng đồ vật |
 | `web/js/robot3d.js` | Hình dạng robot |
@@ -47,9 +48,9 @@ Bấm đúp vào `xem_model.bat` để xem các model robot và nội thất. C�
 | `web/bitexco/js/garage.js`, `gate.js` | Dốc xe nối các tầng hầm B1–B3; lối xuống hầm ở mặt đường và xe ra vào |
 | `web/bitexco/js/sky.js`, `pipeline.js` | Bầu trời và ánh phản chiếu; khử răng cưa, đổ bóng góc, tự hạ độ nét khi máy yếu |
 | `web/bitexco/js/merge.js` | Gộp đồ vật của một tầng thành vài khối để vẽ nhanh |
-| `web/bitexco/js/photos.js`, `floors.js`, `shade.js` | Ảnh vật liệu cho đồ đạc; các loại sàn và ánh đèn trần; bóng mềm dưới đồ đạc |
+| `web/bitexco/js/photos.js`, `floors.js`, `shade.js`, `glow.js` | Ảnh vật liệu cho đồ đạc; các loại sàn và ánh đèn trần; bóng mềm dưới đồ đạc; ánh sáng hắt ra từ biển hiệu và màn hình |
 | `web/bitexco/textures/` | Ảnh vật liệu CC0, nguồn từng ảnh ghi trong `NGUON.md` |
-| `web/bitexco/js/config.js` | Bảng gom tầng: `LAYOUTS` cho biết tầng nào dùng chung layout nào |
+| `web/bitexco/js/config.js` | Bảng gom tầng: `LAYOUTS` cho biết tầng nào dùng chung layout nào, đèn trần màu gì; `MOODS` là ánh sáng ngày, hoàng hôn, đêm |
 | `web/bitexco/js/layouts.js` | Mặt bằng sảnh (T1), văn phòng mở (T10–T26), Skydeck (T49), Sky Bar (T52), đặt đồ theo lưới 14 x 10 ô của mặt bằng |
 | `web/bitexco/js/layouts-grid.js` | Mặt bằng 9 layout còn lại (hầm xe, thương mại, ăn uống, nhà hàng VIP, lớp học, thư viện, văn phòng chia phòng, văn phòng cao cấp, kỹ thuật), vẽ bằng bản đồ ký tự |
 | `web/bitexco/js/furniture.js` | Đồ vật, người và robot tự vẽ cho các mặt bằng trên |
@@ -60,6 +61,7 @@ Bấm đúp vào `xem_model.bat` để xem các model robot và nội thất. C�
 | `web/bitexco/js/mess.js`, `handling.js` | Hình và chuyển động của rác, vết bẩn, sự cố; động tác xử lý của từng robot |
 | `web/bitexco/js/simulation.js` | Khung mô phỏng: chọn robot, giao việc, đặt hoặc gỡ rác, chạy thuật toán, phát lại |
 | `web/bitexco/js/solver.js` | Danh sách thuật toán trên giao diện, gửi đề của tầng cho server giải |
+| `web/bitexco/js/compare.js`, `evaluate.js` | Bảng so sánh thuật toán: bản đồ, biểu đồ, bảng số đo; các câu nhận xét rút ra từ số đo |
 | `tests/test_building.py`, `tests/test_search.py` | Kiểm tra bản đồ; kiểm tra thuật toán tìm đường |
 
 ## Lưới ô và tường cong (tòa Bitexco)
@@ -100,6 +102,21 @@ Bấm đúp vào `xem_model.bat` để xem các model robot và nội thất. C�
 - Phần tìm đường dài hơn 20 giây ở tốc độ 1x (thường là IDS) sẽ được tự phát nhanh hơn.
 - Thêm thuật toán mới: viết file trong `src/search`, ghi vào `ALGORITHMS` ở `src/search/runner.py`, rồi thêm tên vào `READY` ở `web/bitexco/js/solver.js` để mở khóa trên giao diện.
 - Sửa file Python xong phải tắt và mở lại server thì mới có tác dụng.
+
+### So sánh các thuật toán
+
+Nút *So sánh 5 thuật toán* chạy tất cả trên đề đang chọn rồi mở bảng so sánh. Bấm *Xem từng bước* ở một thuật toán để phát lại trên sàn.
+
+| Số đo | Cách tính |
+|---|---|
+| Số ô phải đi, chi phí | Từ đường đi thuật toán trả về |
+| Lượt xét ô | Như cột *Đã xét* |
+| Node sinh ra | Số lần gọi `child_node`, kể cả node bị bỏ ngay sau đó |
+| Frontier lớn nhất | Lúc nhiều nhất có bao nhiêu ô chờ; với DLS và IDS là số nhánh đệ quy còn phải quay lại thử |
+| Thời gian chạy | Trung vị của 5 lần chạy, không tính phần ghi lại từng bước cho web |
+
+- *Nên chọn* là thuật toán có đường rẻ nhất, nếu nhiều thuật toán bằng nhau thì lấy thuật toán xét ít lượt nhất. Đây là kết luận cho đúng đề đó, đề khác có thể khác.
+- Các câu nhận xét được tính từ số đo của đề. Riêng câu cuối ở mỗi thuật toán là tính chất đúng với mọi đề, ghi trong `GUARANTEES` ở `evaluate.js`; thêm thuật toán mới thì thêm một câu ở đó.
 
 Kiểm tra thuật toán:
 

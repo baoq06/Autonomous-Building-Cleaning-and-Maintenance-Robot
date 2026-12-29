@@ -6,6 +6,8 @@
 //   grid.cost(cell) -> step_cost of driving into that cell: 1, or more on rugs, ramps, wet floor...
 //
 // and resolves to { steps, path, cost } as described in src/search/runner.py.
+//
+// compare(request) runs all of them on one problem; the limit is for DLS. Resolves to a list as described in src/search/compare.py.
 
 import { sameCell } from "./grid.js";
 
@@ -38,17 +40,21 @@ export const ALGORITHM_GROUPS = [
 // The algorithms in ALGORITHMS of src/search/runner.py; the panel offers only these
 const READY = new Set(["BFS", "DFS", "UCS", "DLS", "IDS"]);
 export const isReady = (algorithm) => READY.has(algorithm);
+export const readyCount = READY.size;
 
-export async function solve({ algorithm, limit, start, goal, grid, options }) {
+export const solve = ({ algorithm, ...problem }) => ask("/api/solve", problem, { algorithm });
+export const compare = (problem) => ask("/api/compare", problem);
+
+async function ask(address, { limit, start, goal, grid, options }, extra = {}) {
   // The start counts even where nobody could drive to
   const cells = grid.cells.filter((cell) => sameCell(cell, start) || grid.passable(cell, options))
     .map((cell) => ({ cell, cost: grid.cost(cell), moves: Object.fromEntries(grid.neighbors(cell, options)) }));
   let response;
   try {
-    response = await fetch("/api/solve", {
+    response = await fetch(address, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ algorithm, limit, start, goal, cells }),
+      body: JSON.stringify({ ...extra, limit, start, goal, cells }),
     });
   } catch {
     throw new Error("không kết nối được server, hãy mở lại chay_web.bat");

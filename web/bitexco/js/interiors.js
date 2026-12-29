@@ -5,8 +5,9 @@ import * as THREE from "three";
 import { floorCode, FLOOR_MAP, FLOORS, ROBOT_SPECS } from "./config.js";
 import { HIP, PERSON_LOOKS } from "../../models/js/crew3d.js";
 import { createFurnisher } from "./furnish.js";
-import { floorMaterial, lampGlow, shadeWith } from "./floors.js";
+import { floorMaterial, lampGlow, shadeWith, signGlow } from "./floors.js";
 import { createCarRamps } from "./garage.js";
+import { bakeGlow } from "./glow.js";
 import { makeMat, mkFlag, mkPersonIndoor, mkRobot } from "./furniture.js";
 import { CELL_D, CELL_W, cellMiddle, cellShape, cellToPos, flatGeometry, FloorGrid, keyOf, nearestCell, planCell, posToCell, RX, RZ, sameCell, SILL, wallGap } from "./grid.js";
 import { PLANS } from "./layouts.js";
@@ -148,7 +149,7 @@ function buildLayout(layoutId) {
   const group = new THREE.Group();
   const furnisher = createFurnisher(group);
   const plan = PLANS[layoutId](furnisher);
-  const furniture = furnisher.build();
+  const furniture = furnisher.build(), glow = bakeGlow(furnisher.lights);
   addShell(group, plan);
   const flag = plan.flag ? mkFlag() : null;
   if (flag) {
@@ -277,7 +278,7 @@ function buildLayout(layoutId) {
   let clock = 0;
   return {
     id: null, // floor number currently shown
-    group, grid, robots,
+    group, grid, robots, glow,
     labels: plan.labels,
     stats: null,
     get tasks() { return tasks; },
@@ -416,13 +417,22 @@ export function createInteriorManager() {
   lamp.position.set(0, 9.5, 8.5);
   root.add(lamp);
   root.visible = false;
+  let mood = null;
+  // Every layout has its own kind of lamps (LAYOUTS in config.js), under the light of the time of day
+  function light(manager) {
+    if (!mood || !manager.active) return;
+    const { lamps: [tint, strength] } = FLOOR_MAP[manager.active.id].layout, { power, color, ceiling, signs } = mood;
+    lamp.intensity = power * strength;
+    lampGlow.value.setHex(color).multiplyScalar(ceiling * strength).multiply(new THREE.Color(tint));
+    signGlow.uGlow.value = signs;
+  }
   return {
     root,
     active: null,
-    // power: of the warm light in front. ceiling: of the lamps in the ceiling
-    setLamp(power, color, ceiling) {
-      lamp.intensity = power;
-      lampGlow.value.setHex(color).multiplyScalar(ceiling);
+    // power: of the warm light in front. ceiling: of the lamps in the ceiling. signs: of the light of signs and screens
+    setLamp(power, color, ceiling, signs) {
+      mood = { power, color, ceiling, signs };
+      light(this);
     },
     open(floorId) {
       const { id } = FLOOR_MAP[floorId].layout;
@@ -430,6 +440,8 @@ export function createInteriorManager() {
       this.close();
       this.active = built[id];
       this.active.setFloor(floorId);
+      signGlow.tGlow.value = this.active.glow;
+      light(this);
       this.active.group.visible = root.visible = true;
       return this.active;
     },
