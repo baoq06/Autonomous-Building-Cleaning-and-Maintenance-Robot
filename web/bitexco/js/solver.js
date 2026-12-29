@@ -5,7 +5,7 @@
 //   grid.neighbors(cell, options) -> [["Up", [r, c]], ...] is the actions + result of the problem.
 //   grid.cost(cell) -> step_cost of driving into that cell: 1, or more on rugs, ramps, wet floor...
 //
-// and resolves to { steps, path, cost } as described in src/search/problem.py.
+// and resolves to { steps, path, cost } as described in src/search/runner.py.
 
 import { sameCell } from "./grid.js";
 
@@ -35,7 +35,7 @@ export const ALGORITHM_GROUPS = [
   { name: "Adversarial search", items: [["Minimax", "Minimax"], ["Alpha-Beta", "Alpha-Beta Pruning"], ["Expectimax", "Expectimax"]] },
 ];
 
-// The algorithms in ALGORITHMS of src/search/__init__.py; the panel offers only these
+// The algorithms in ALGORITHMS of src/search/runner.py; the panel offers only these
 const READY = new Set(["BFS", "DFS", "UCS", "DLS", "IDS"]);
 export const isReady = (algorithm) => READY.has(algorithm);
 

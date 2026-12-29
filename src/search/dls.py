@@ -1,42 +1,39 @@
-"""Depth-Limited Search: như DFS nhưng không đi sâu quá limit ô, đường tìm được không đảm bảo ngắn nhất."""
-from .problem import failure, solution
+"""DLS (Depth-Limited Search), theo 24110080_BTTL_Buoi7.ipynb.
+
+Khác notebook đúng một chỗ: thêm best_depth để bỏ qua ô đã xét ở độ sâu nhỏ hơn hoặc bằng.
+Notebook không nhớ ô đã xét nên robot đi qua đi lại giữa hai ô, mỗi khi limit tăng 1 thì số node tăng gần 4 lần:
+trên lưới 12 x 16 ô, limit 11 đã là 4,4 triệu node, còn trên các tầng thật có chỗ cần limit tới 28.
+Bỏ qua như vậy không làm mất lời giải, vì từ độ sâu nhỏ hơn đã thử được mọi đường mà từ độ sâu lớn hơn đi được.
+"""
+from .problem import Node, child_node, is_goal, no_record, solution
 
 
-def depth_limited_search(problem, limit):
-    """Như các thuật toán khác, khi không có đường thì thêm cutoff:
-    True là còn ô bị limit chặn nên có thể vẫn có đường, False là chắc chắn không có đường.
-    """
-    frontier = [(problem.initial, 0, None)]  # ngăn xếp gồm (ô, độ sâu, ô đứng trước)
-    # Độ sâu nhỏ nhất đã xét của từng ô. Chỉ nhớ "đã xét" như DFS là không đủ: ô tới bằng đường vòng thì hết limit sớm,
-    # sau đó tới bằng đường ngắn hơn vẫn còn đi tiếp được nên phải xét lại.
-    depth = {}
-    parent = {}
-    steps = []
+# hàm đệ quy tìm kiếm giới hạn độ sâu
+def recursive_DLS(node, problem, limit, best_depth, record):
+    best_depth[node.state] = node.depth
+    record(node, limit, best_depth)
+    if is_goal(problem, node.state):
+        return solution(node)
+    elif limit == 0:
+        return "cutoff"
+    else:
+        cutoff_occurred = False
+        for action in problem.actions(node.state):
+            child = child_node(problem, node, action)
+            if best_depth.get(child.state, float("inf")) <= child.depth:
+                continue  # chỗ thêm so với notebook
+            result = recursive_DLS(child, problem, limit - 1, best_depth, record)
+            if result == "cutoff":
+                cutoff_occurred = True
+            elif result is not None:
+                return result
+        if cutoff_occurred:
+            return "cutoff"
+        else:
+            return None
 
-    while frontier:
-        node, d, previous = frontier.pop()
-        if node in depth and depth[node] <= d:
-            continue  # đã xét ở độ sâu nhỏ hơn hoặc bằng, xét lại không được gì thêm
-        depth[node] = d
-        parent[node] = previous
-        found = problem.is_goal(node)
-        if not found and d < limit:
-            # thêm ngược để hành động đầu tiên nằm trên đỉnh và được thử trước
-            for action in reversed(problem.actions(node)):
-                child = problem.result(node, action)
-                if child not in depth or d + 1 < depth[child]:
-                    frontier.append((child, d + 1, node))
 
-        # Một ô có thể chờ ở nhiều độ sâu, chỉ ghi lần sẽ lấy ra trước
-        waiting = {}
-        for cell, cell_depth, _ in reversed(frontier):
-            if cell not in depth or cell_depth < depth[cell]:
-                waiting.setdefault(cell, cell_depth)
-        steps.append(dict(
-            node=node, frontier=list(waiting), explored=[cell for cell in depth if cell != problem.goal],
-            scores={f"{r},{c}": dict(d=cell_depth) for (r, c), cell_depth in [(node, d), *waiting.items()]},
-        ))
-        if found:
-            return solution(problem, steps, parent)
-
-    return dict(failure(problem, steps), cutoff=limit in depth.values())
+# hàm thuật toán DLS (Depth-Limited Search)
+def DLS(problem, limit, record=no_record):
+    node = Node(problem.initial_state)
+    return recursive_DLS(node, problem, limit, {}, record)

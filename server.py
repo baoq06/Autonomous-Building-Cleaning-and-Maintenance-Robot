@@ -13,7 +13,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from src.building import Building
-from src.search import ALGORITHMS, Problem
+from src.search import ALGORITHMS, Problem, run
 
 # registry của Windows đôi khi khai báo sai kiểu file .js làm trình duyệt không chạy module
 mimetypes.add_type("text/javascript", ".js")
@@ -52,20 +52,23 @@ class SolveRequest(BaseModel):
 
 @app.post("/api/solve")
 def solve(request: SolveRequest):
-    """Tìm đường trên một tầng của tòa Bitexco, kết quả có dạng ghi trong src/search/problem.py."""
+    """Tìm đường trên một tầng của tòa Bitexco, kết quả có dạng ghi trong src/search/runner.py."""
     if request.algorithm not in ALGORITHMS:
         raise HTTPException(400, "thuật toán này chưa làm")
     moves = {c.cell: c.moves for c in request.cells}
     costs = {c.cell: c.cost for c in request.cells}
     if request.start not in moves or request.start == request.goal:
         raise HTTPException(400, "ô xuất phát không hợp lệ")
-    problem = Problem(request.start, request.goal, moves, costs)
-    if request.algorithm == "DLS":
-        if request.limit is None:
-            raise HTTPException(400, "DLS cần có limit")
-        result = ALGORITHMS["DLS"](problem, request.limit)
-    else:
-        result = ALGORITHMS[request.algorithm](problem)
+    if request.algorithm == "DLS" and request.limit is None:
+        raise HTTPException(400, "DLS cần có limit")
+    problem = Problem(
+        initial_state=request.start,
+        goal_condition=request.goal,
+        actions=lambda state: list(moves[state]),
+        result=lambda state, action: moves[state][action],
+        step_cost=lambda state, action: costs[moves[state][action]],
+    )
+    result = run(request.algorithm, problem, request.limit)
     return JSONResponse(result)  # trả thẳng, vì để FastAPI tự chuyển đổi thì hàng nghìn bước của IDS rất chậm
 
 

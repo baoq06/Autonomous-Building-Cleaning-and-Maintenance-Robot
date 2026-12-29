@@ -1,17 +1,14 @@
-"""Iterative Deepening Search: chạy DLS với limit 0, 1, 2..., đường tìm được đi qua ít ô nhất."""
-from itertools import count
+"""IDS (Iterative Deepening Search), theo 24110080_BTTL_Buoi8_IDS.ipynb, gọi lại DLS của Buổi 7."""
+from .dls import DLS
+from .problem import no_record
 
-from .dls import depth_limited_search
 
-
-def iterative_deepening_search(problem):
-    """Mỗi bước có thêm limit của vòng đang chạy."""
-    steps = []
-    examined = 0
-    for limit in count():
-        result = depth_limited_search(problem, limit)
-        steps += [dict(step, limit=limit) for step in result["steps"]]
-        examined += result["examined"]
-        # không còn ô nào bị limit chặn thì tăng limit cũng không tới thêm được ô nào
-        if result["path"] or not result["cutoff"]:
-            return dict(result, steps=steps, examined=examined)
+# hàm thuật toán IDS (Iterative Deepening Search)
+# tăng dần giới hạn độ sâu, mỗi lần gọi lại DLS
+def IDS(problem, max_depth=50, record=no_record):
+    for depth in range(max_depth + 1):
+        result = DLS(problem, depth, record)
+        if result != "cutoff":
+            # tìm được lời giải, hoặc None nghĩa là chắc chắn không có lời giải
+            return result, depth
+    return None, max_depth

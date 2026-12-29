@@ -1,31 +1,50 @@
-"""Breadth-First Search: tìm theo chiều rộng, đường tìm được đi qua ít ô nhất."""
-from collections import deque
-
-from .problem import failure, solution
+"""BFS (Breadth-First Search), theo 24110080_BTTL_Buoi4.ipynb."""
+from .problem import Node, child_node, is_goal, no_record, solution
 
 
-def breadth_first_search(problem):
-    frontier = deque([problem.initial])  # hàng đợi: vào trước ra trước
-    parent = {problem.initial: None}     # mọi ô đã sinh ra
-    explored = []
-    steps = []
+# hàm khởi tạo queue
+def Queue():
+    return []
 
-    while frontier:
-        node = frontier.popleft()
-        explored.append(node)
-        found = False
-        for action in problem.actions(node):
-            child = problem.result(node, action)
-            if child in parent:
-                continue
-            parent[child] = node
-            frontier.append(child)
-            # lần đầu gặp đích đã là đường ít ô nhất nên dừng ngay khi sinh ra
-            if problem.is_goal(child):
-                found = True
-                break
-        steps.append(dict(node=node, frontier=list(frontier), explored=list(explored)))
-        if found:
-            return solution(problem, steps, parent)
 
-    return failure(problem, steps)
+# hàm push vào queue
+def enqueue(queue, item):
+    queue.append(item)
+
+
+# hàm kiểm tra queue có rỗng hay không
+def is_empty(queue):
+    return len(queue) == 0
+
+
+# hàm pop phần tử đầu của queue ra (phải kiểm tra queue có rỗng không)
+def dequeue(queue):
+    if is_empty(queue):
+        return None
+    node = queue[0]
+    del queue[0]
+    return node
+
+
+def BFS(problem, record=no_record):
+    node = Node(problem.initial_state)
+    if is_goal(problem, node.state):
+        return solution(node)
+
+    frontier = Queue()
+    enqueue(frontier, node)
+    explored = set()
+
+    while not is_empty(frontier):
+        node = dequeue(frontier)
+        explored.add(node.state)
+        for action in problem.actions(node.state):
+            child = child_node(problem, node, action)
+            if child.state not in explored and all(n.state != child.state for n in frontier):
+                if is_goal(problem, child.state):
+                    record(node, frontier, explored)
+                    return solution(child)
+                enqueue(frontier, child)
+        record(node, frontier, explored)
+
+    return None

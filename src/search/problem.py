@@ -1,54 +1,54 @@
-"""Bài toán tìm đường trên một tầng, dùng chung cho mọi thuật toán.
+"""Problem, Node và các hàm dùng chung cho mọi thuật toán, viết như trong các notebook BTTL.
 
-Trạng thái là ô (r, c): hàng, cột.
-
-Mọi thuật toán nhận một Problem (ô xuất phát khác ô đích) và trả về dict:
-    steps: mỗi phần tử là trạng thái tìm kiếm ngay sau khi xét xong node:
-        node      ô vừa lấy ra khỏi frontier
-        frontier  các ô đang chờ, ô sẽ lấy ra tiếp theo đứng đầu
-        explored  các ô đã xét, không kể ô đích để so sánh công bằng giữa các thuật toán
-        scores    không bắt buộc: {"r,c": {"d": ..., "g": ..., "h": ..., "f": ...}}, chỉ ghi điểm mà thuật toán có dùng,
-                  d là độ sâu
-    path: các ô từ xuất phát tới đích, None nếu không có đường
-    cost: tổng chi phí của path, None nếu không có đường
-    examined: số lượt xét ô, không kể ô đích; ô xét lại được tính thêm lần nữa
+Trên một tầng, trạng thái là ô (r, c): hàng, cột.
 """
 
 
+# class khởi tạo Problem
 class Problem:
-    def __init__(self, initial, goal, moves, costs):
-        """moves: ô -> {hành động: ô kế tiếp}; costs: ô -> chi phí đi vào ô đó."""
-        self.initial = initial
-        self.goal = goal
-        self.moves = moves
-        self.costs = costs
-
-    def actions(self, state):
-        return list(self.moves[state])
-
-    def result(self, state, action):
-        return self.moves[state][action]
-
-    def step_cost(self, state, action):
-        return self.costs[self.result(state, action)]
-
-    def is_goal(self, state):
-        return state == self.goal
+    def __init__(self, initial_state, goal_condition, actions, result, step_cost=None):
+        self.initial_state = initial_state
+        self.goal_condition = goal_condition
+        self.actions = actions
+        self.result = result
+        # chi phí một bước đi, mặc định mỗi hành động tốn 1
+        self.step_cost = step_cost or (lambda state, action: 1)
 
 
-def examined(problem, steps):
-    return sum(not problem.is_goal(step["node"]) for step in steps)
+# class khởi tạo Node
+class Node:
+    def __init__(self, state, parent=None, action=None, path_cost=0, depth=0):
+        self.state = state
+        self.parent = parent
+        self.action = action
+        self.path_cost = path_cost  # g(n): chi phí từ start tới node
+        self.depth = depth          # độ sâu của node tính từ start
 
 
-def solution(problem, steps, parent):
-    """Lần ngược từ đích về xuất phát. parent: ô -> ô đứng trước nó, None với ô xuất phát."""
-    path = [problem.goal]
-    while parent[path[-1]] is not None:
-        path.append(parent[path[-1]])
-    path.reverse()
-    cost = sum(problem.costs[cell] for cell in path[1:])
-    return dict(steps=steps, path=path, cost=cost, examined=examined(problem, steps))
+# hàm check trạng thái hiện tại có phải là goal hay không
+def is_goal(problem, state):
+    if callable(problem.goal_condition):
+        return problem.goal_condition(state)
+    return state == problem.goal_condition
 
 
-def failure(problem, steps):
-    return dict(steps=steps, path=None, cost=None, examined=examined(problem, steps))
+# hàm tạo node con của một node
+def child_node(problem, parent, action):
+    new_state = problem.result(parent.state, action)
+    new_cost = parent.path_cost + problem.step_cost(parent.state, action)
+    return Node(state=new_state, parent=parent, action=action, path_cost=new_cost, depth=parent.depth + 1)
+
+
+# hàm trả về các bước từ start tới goal
+def solution(node):
+    trace = []
+    while node is not None:
+        trace.append(node.state)
+        node = node.parent
+    trace.reverse()
+    return trace
+
+
+# record mặc định: chạy thuật toán mà không ghi lại từng bước
+def no_record(*args):
+    pass

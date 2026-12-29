@@ -83,16 +83,19 @@ Bấm đúp vào `xem_model.bat` để xem các model robot và nội thất. C�
 | Thuật toán | Frontier | Nhận ra đích khi | Đường tìm được |
 |---|---|---|---|
 | BFS | Hàng đợi | Vừa sinh ra ô | Ít ô nhất |
-| DFS | Ngăn xếp, thử theo thứ tự lên, xuống, trái, phải | Lấy ô ra | Không đảm bảo tối ưu |
+| DFS | Ngăn xếp, đẩy vào theo thứ tự lên, xuống, trái, phải nên đi về bên phải trước | Lấy ô ra | Không đảm bảo tối ưu |
 | UCS | Hàng đợi ưu tiên theo `g` | Lấy ô ra | Chi phí thấp nhất |
-| DLS | Ngăn xếp như DFS, không đi sâu quá `limit` ô | Lấy ô ra | Không đảm bảo tối ưu, có thể không tìm thấy nếu `limit` nhỏ |
-| IDS | Chạy DLS với `limit` 0, 1, 2... | Lấy ô ra | Ít ô nhất |
+| DLS | Không có, gọi đệ quy theo thứ tự lên, xuống, trái, phải và không đi sâu quá `limit` ô | Xét tới ô | Không đảm bảo tối ưu, có thể không tìm thấy nếu `limit` nhỏ |
+| IDS | Chạy DLS với `limit` 0, 1, 2... tới 50 | Xét tới ô | Ít ô nhất |
 
 - Chi phí tính theo ô đi vào: sàn thường 1, thảm và vết bẩn nhẹ 2, chỗ đông người, dốc, vũng nước và mảnh chai 3. Hai loại chồng nhau thì lấy số lớn hơn. Không tính ô xuất phát, có tính ô đích.
-- Cột *Đã xét* là số lượt xét ô, không kể ô đích. DLS và IDS có thể xét lại một ô, IDS cộng dồn mọi vòng.
-- DLS và IDS nhớ độ sâu nhỏ nhất đã xét của từng ô, chỉ xét lại khi tới được ở độ sâu nhỏ hơn. Nếu không xét lại như DFS thì IDS có thể cho đường dài hơn BFS.
+- Cột *Đã xét* là số lượt xét ô, không kể ô đích. DFS, DLS và IDS có thể xét lại một ô, IDS cộng dồn mọi vòng.
+- Code viết theo các notebook BTTL: BFS buổi 4, DFS buổi 5, UCS buổi 6, DLS buổi 7, IDS buổi 8. Phần ghi lại từng bước cho web nằm riêng ở `src/search/runner.py`.
+- DFS đẩy ô vào ngăn xếp mà không kiểm tra ô đã chờ sẵn, nên frontier có thể có ô trùng.
+- Với DLS và IDS, frontier trên màn hình là các nhánh mà đệ quy còn phải quay lại thử.
+- DLS và IDS nhớ độ sâu nhỏ nhất đã xét của từng ô, chỉ xét lại khi tới được ở độ sâu nhỏ hơn. Đây là chỗ duy nhất thêm so với notebook: không nhớ thì mỗi khi `limit` tăng 1, số ô phải xét tăng gần 4 lần và chạy không xong trên một tầng.
 - Phần tìm đường dài hơn 20 giây ở tốc độ 1x (thường là IDS) sẽ được tự phát nhanh hơn.
-- Thêm thuật toán mới: viết file trong `src/search`, ghi vào `ALGORITHMS` ở `src/search/__init__.py`, rồi thêm tên vào `READY` ở `web/bitexco/js/solver.js` để mở khóa trên giao diện.
+- Thêm thuật toán mới: viết file trong `src/search`, ghi vào `ALGORITHMS` ở `src/search/runner.py`, rồi thêm tên vào `READY` ở `web/bitexco/js/solver.js` để mở khóa trên giao diện.
 - Sửa file Python xong phải tắt và mở lại server thì mới có tác dụng.
 
 Kiểm tra thuật toán:

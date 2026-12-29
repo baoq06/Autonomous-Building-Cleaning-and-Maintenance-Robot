@@ -1,30 +1,49 @@
-"""Depth-First Search: tìm theo chiều sâu, đường tìm được không đảm bảo tối ưu."""
-from .problem import failure, solution
+"""DFS (Depth-First Search), theo 24110080_BTTL_Buoi5.ipynb."""
+from .problem import Node, child_node, is_goal, no_record, solution
 
 
-def depth_first_search(problem):
-    frontier = [problem.initial]  # ngăn xếp: vào sau ra trước, đỉnh ở cuối danh sách
-    parent = {problem.initial: None}
-    explored = []
-    steps = []
+# hàm khởi tạo stack
+def Stack():
+    return []
 
-    while frontier:
-        node = frontier.pop()
-        found = problem.is_goal(node)
-        if not found:
-            explored.append(node)
-            # thêm ngược để hành động đầu tiên nằm trên đỉnh và được thử trước
-            for action in reversed(problem.actions(node)):
-                child = problem.result(node, action)
-                if child in explored:
-                    continue
-                # ô đang chờ mà gặp lại thì đưa lên đỉnh, nhờ vậy luôn đi sâu tiếp từ ô mới nhất
-                if child in frontier:
-                    frontier.remove(child)
-                frontier.append(child)
-                parent[child] = node
-        steps.append(dict(node=node, frontier=frontier[::-1], explored=list(explored)))
-        if found:
-            return solution(problem, steps, parent)
 
-    return failure(problem, steps)
+# hàm push vào stack
+def push(stack, item):
+    stack.append(item)
+
+
+# hàm kiểm tra stack có rỗng hay không
+def is_empty(stack):
+    return len(stack) == 0
+
+
+# hàm pop phần tử trên đỉnh stack ra (phải kiểm tra stack có rỗng không)
+def pop(stack):
+    if is_empty(stack):
+        return None
+    return stack.pop()
+
+
+def DFS(problem, record=no_record):
+    node = Node(problem.initial_state)
+    if is_goal(problem, node.state):
+        return solution(node)
+
+    frontier = Stack()
+    push(frontier, node)
+    explored = set()
+
+    while not is_empty(frontier):
+        node = pop(frontier)
+        if is_goal(problem, node.state):
+            record(node, reversed(frontier), explored)
+            return solution(node)
+
+        explored.add(node.state)
+        for action in problem.actions(node.state):
+            child = child_node(problem, node, action)
+            if child.state not in explored:
+                push(frontier, child)
+        record(node, reversed(frontier), explored)
+
+    return None

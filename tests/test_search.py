@@ -5,12 +5,11 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
-from src.search import ALGORITHMS, Problem  # noqa: E402
+from src.search import Problem, run  # noqa: E402
 
 ROWS, COLS = 10, 14
 MOVES = {"Up": (-1, 0), "Down": (1, 0), "Left": (0, -1), "Right": (0, 1)}
-NAMES = ["BFS", "DFS", "UCS"]  # mỗi ô chỉ xét một lần
-DLS, IDS = ALGORITHMS["DLS"], ALGORITHMS["IDS"]
+NAMES = ["BFS", "DFS", "UCS"]
 
 
 def make_problem(start, goal, blocked=(), costs=None):
@@ -18,12 +17,23 @@ def make_problem(start, goal, blocked=(), costs=None):
     cells = [(r, c) for r in range(ROWS) for c in range(COLS) if (r, c) not in blocked]
     moves = {(r, c): {a: (r + dr, c + dc) for a, (dr, dc) in MOVES.items() if (r + dr, c + dc) in cells}
              for r, c in cells}
-    return Problem(start, goal, moves, {cell: (costs or {}).get(cell, 1) for cell in cells})
+    prices = {cell: (costs or {}).get(cell, 1) for cell in cells}
+    problem = Problem(start, goal, lambda s: list(moves[s]), lambda s, a: moves[s][a], lambda s, a: prices[moves[s][a]])
+    problem.moves, problem.costs = moves, prices  # để test đối chiếu
+    return problem
+
+
+def DLS(problem, limit):
+    return run("DLS", problem, limit)
+
+
+def IDS(problem):
+    return run("IDS", problem)
 
 
 def cheapest(problem, price):
     """Đáp án để so: lặp tới khi không ô nào rẻ hơn được nữa. None nếu không tới được đích."""
-    best, changed = {problem.initial: 0}, True
+    best, changed = {problem.initial_state: 0}, True
     while changed:
         changed = False
         for cell in list(best):
@@ -32,24 +42,27 @@ def cheapest(problem, price):
                 if cost < best.get(child, float("inf")):
                     best[child] = cost
                     changed = True
-    return best.get(problem.goal)
+    return best.get(problem.goal_condition)
 
 
 class TestSearch(unittest.TestCase):
-    def check(self, problem, result):
+    def check(self, name, problem, result):
         steps, path = result["steps"], result["path"]
-        nodes = [s["node"] for s in steps]
-        self.assertEqual(len(nodes), len(set(nodes)), "xét một ô hai lần")
-        for s in steps:
-            self.assertFalse(set(s["frontier"]) & set(s["explored"]), "ô vừa ở frontier vừa ở explored")
-        self.assertEqual(result["examined"], len(steps[-1]["explored"]))
-        self.check_steps(problem, steps, path)
+        # DFS đẩy ô vào stack mà không xem ô đã chờ sẵn hay chưa nên có ô trùng, BFS và UCS thì không
+        if name != "DFS":
+            nodes = [s["node"] for s in steps]
+            self.assertEqual(len(nodes), len(set(nodes)), "xét một ô hai lần")
+            for s in steps:
+                self.assertFalse(set(s["frontier"]) & set(s["explored"]), "ô vừa ở frontier vừa ở explored")
+            self.assertEqual(result["examined"], len(steps[-1]["explored"]))
+        self.check_steps(problem, steps, path, unique=name != "DFS")
         self.check_path(problem, result)
 
-    def check_steps(self, problem, steps, path):
+    def check_steps(self, problem, steps, path, unique=True):
         for i, s in enumerate(steps):
-            self.assertEqual(len(s["frontier"]), len(set(s["frontier"])), "frontier có ô trùng")
-            self.assertNotIn(problem.goal, s["explored"])
+            if unique:
+                self.assertEqual(len(s["frontier"]), len(set(s["frontier"])), "frontier có ô trùng")
+            self.assertNotIn(problem.goal_condition, s["explored"])
             if i + 1 < len(steps):
                 self.assertEqual(steps[i + 1]["node"], s["frontier"][0], "ô đầu frontier phải được lấy ra ở bước sau")
         if path is None:
@@ -60,7 +73,7 @@ class TestSearch(unittest.TestCase):
         if path is None:
             self.assertIsNone(result["cost"])
             return
-        self.assertEqual((path[0], path[-1]), (problem.initial, problem.goal))
+        self.assertEqual((path[0], path[-1]), (problem.initial_state, problem.goal_condition))
         self.assertEqual(len(path), len(set(path)))
         for a, b in zip(path, path[1:]):
             self.assertIn(b, problem.moves[a].values(), "đường đi bị đứt")
@@ -78,9 +91,9 @@ class TestSearch(unittest.TestCase):
             problem = make_problem(start, goal, blocked, costs)
             fewest, least = cheapest(problem, lambda c: 1), cheapest(problem, problem.costs.get)
             with self.subTest(i=i):
-                results = {name: ALGORITHMS[name](problem) for name in NAMES}
-                for result in results.values():
-                    self.check(problem, result)
+                results = {name: run(name, problem) for name in NAMES}
+                for name, result in results.items():
+                    self.check(name, problem, result)
                     self.assertEqual(result["path"] is None, fewest is None)
                 if fewest is None:
                     unsolved += 1
@@ -131,7 +144,7 @@ class TestSearch(unittest.TestCase):
         self.assertTrue(min(found, cut, closed, again) > 10, (found, cut, closed, again))
 
     def test_dls_comes_back_to_a_cell_by_a_shorter_way(self):
-        """DFS vòng lên trước, tới (1, 1) ở độ sâu 3 là hết limit; đi thẳng thì tới đó ở độ sâu 1 và còn đi tiếp được."""
+        """DLS vòng lên trước, tới (1, 1) ở độ sâu 3 là hết limit; đi thẳng thì tới đó ở độ sâu 1 và còn đi tiếp được."""
         cells = [(0, 0), (0, 1), (1, 0), (1, 1), (1, 2), (1, 3)]
         problem = make_problem((1, 0), (1, 3), {(r, c) for r in range(ROWS) for c in range(COLS)} - set(cells))
         result = DLS(problem, 3)
@@ -141,21 +154,30 @@ class TestSearch(unittest.TestCase):
 
     def test_ucs_goes_around_two_puddles(self):
         problem = make_problem((4, 3), (4, 7), costs={(4, 4): 3, (4, 5): 3})
-        bfs, ucs = ALGORITHMS["BFS"](problem), ALGORITHMS["UCS"](problem)
+        bfs, ucs = run("BFS", problem), run("UCS", problem)
         self.assertEqual((len(bfs["path"]) - 1, bfs["cost"]), (4, 8))
         self.assertEqual((len(ucs["path"]) - 1, ucs["cost"]), (6, 6))
         self.assertEqual(ucs["steps"][0]["scores"]["4,4"], {"g": 3})
 
-    def test_dfs_tries_up_first(self):
-        steps = ALGORITHMS["DFS"](make_problem((4, 6), (9, 6)))["steps"]
-        self.assertEqual([s["node"] for s in steps[:5]], [(4, 6), (3, 6), (2, 6), (1, 6), (0, 6)])
+    def test_dfs_takes_the_last_action_first(self):
+        """Stack lấy ra ô đẩy vào sau cùng, nên hành động cuối (Right) được đi trước như kết quả chạy trong notebook."""
+        steps = run("DFS", make_problem((4, 6), (9, 6)))["steps"]
+        self.assertEqual([s["node"] for s in steps[:4]], [(4, 6), (4, 7), (4, 8), (4, 9)])
+
+    def test_dls_tries_the_first_action_first(self):
+        steps = DLS(make_problem((4, 6), (9, 6)), 3)["steps"]
+        self.assertEqual([s["node"] for s in steps[:4]], [(4, 6), (3, 6), (2, 6), (1, 6)])
 
     def test_neighbour_and_enclosed_goal(self):
         for name in NAMES:
             with self.subTest(name=name):
-                self.assertEqual(ALGORITHMS[name](make_problem((4, 6), (3, 6)))["path"], [(4, 6), (3, 6)])
+                beside = make_problem((4, 6), (3, 6))
+                result = run(name, beside)
+                self.check(name, beside, result)
+                if name != "DFS":  # DFS chỉ nhận ra đích khi lấy ra nên có thể đi vòng dù đích sát bên
+                    self.assertEqual(result["path"], [(4, 6), (3, 6)])
                 closed = make_problem((6, 6), (2, 6), blocked={(1, 6), (3, 6), (2, 5), (2, 7)})
-                self.assertIsNone(ALGORITHMS[name](closed)["path"])
+                self.assertIsNone(run(name, closed)["path"])
 
 
 if __name__ == "__main__":
