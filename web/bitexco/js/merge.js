@@ -51,6 +51,8 @@ function lookOf({ color, roughness, metalness, emissive, emissiveIntensity }) {
 // The geometries must have plain Float32 attributes, as everything drawn with Batch or by three.js has. Parts that
 // were merged before are passed on as they are.
 // keep: materials that change later on and so cannot go into the palette.
+// Triangles without a normal are left out. Their corners lie on one line, so there is nothing to see of them, but now
+// and then rounding makes the graphics card draw a pixel of one. Its colour is NaN, and bloom spreads that over the screen.
 export function mergeParts(parts, keep = new Set()) {
   const groups = new Map(), merged = [];
   for (const part of parts) {
@@ -77,7 +79,9 @@ export function mergeParts(parts, keep = new Set()) {
       const from = attributes.position.array, facing = attributes.normal.array, look = plain ? lookOf(own) : 0;
       const m = matrix.elements, r = turn.getNormalMatrix(matrix).elements;
       // Millions of vertices pass through here while the page loads, hence the plain arithmetic
+      const lost = (i) => { const k = (index ? index[i] : i) * 3; return facing[k] === 0 && facing[k + 1] === 0 && facing[k + 2] === 0; };
       for (let i = 0; i < length; i++, at++) {
+        if (i % 3 === 0 && lost(i) && lost(i + 1) && lost(i + 2)) { i += 2; at--; continue; }
         const k = index ? index[i] : i, x = from[k * 3], y = from[k * 3 + 1], z = from[k * 3 + 2];
         position[at * 3] = m[0] * x + m[4] * y + m[8] * z + m[12];
         position[at * 3 + 1] = m[1] * x + m[5] * y + m[9] * z + m[13];
@@ -92,11 +96,12 @@ export function mergeParts(parts, keep = new Set()) {
         if (uv) { uv[at * 2] = attributes.uv.array[k * 2]; uv[at * 2 + 1] = attributes.uv.array[k * 2 + 1]; }
       }
     }
-    const geometry = new THREE.BufferGeometry(), packed = new THREE.InterleavedBuffer(normal, 4);
-    geometry.setAttribute("position", new THREE.BufferAttribute(position, 3));
+    const used = (array, size) => (at < count ? array.slice(0, at * size) : array);
+    const geometry = new THREE.BufferGeometry(), packed = new THREE.InterleavedBuffer(used(normal, 4), 4);
+    geometry.setAttribute("position", new THREE.BufferAttribute(used(position, 3), 3));
     geometry.setAttribute("normal", new THREE.InterleavedBufferAttribute(packed, 3, 0, true));
     if (plain) geometry.setAttribute("look", new THREE.InterleavedBufferAttribute(packed, 1, 3, true));
-    if (uv) geometry.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+    if (uv) geometry.setAttribute("uv", new THREE.BufferAttribute(used(uv, 2), 2));
     return Object.assign(new THREE.Mesh(geometry, material), { castShadow, receiveShadow });
   }));
 }
